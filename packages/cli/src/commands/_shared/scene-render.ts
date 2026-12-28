@@ -12,7 +12,7 @@
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { resolve, relative, dirname, basename, join, isAbsolute } from "node:path";
 import { promisify } from "node:util";
 import {
@@ -28,6 +28,7 @@ import { createProjectRootSyncPlan, loadProjectRootSyncBeats } from "./root-sync
 import { createSubCompDurationSyncPlans } from "./sub-comp-duration-sync.js";
 import { executeSceneRepair } from "./scene-repair.js";
 import { rootExists } from "./scene-lint.js";
+import { STAGE_RUNTIME } from "./stage/stage.js";
 import { executeSceneAssemble } from "./scene-assemble.js";
 import { readProjectConfig } from "./project-config.js";
 import { aspectToDims, type SceneAspect } from "./scene-project.js";
@@ -55,6 +56,12 @@ export interface SceneRenderOptions {
   /** Hyperframes capture worker count. Default 1 (the existing backend's
    *  default — auto-worker mode times out on small comps). */
   workers?: number;
+  /**
+   * Draw WebGL (3D stages) on this computer's GPU when it has one: several
+   * times faster, but the pixels differ from the default software rendering
+   * and from other computers.
+   */
+  gpu?: boolean;
   /** Open the rendered media in the OS default app after a successful render. */
   openAfterRender?: boolean;
   /** Reveal the rendered media in Finder/file manager after a successful render. */
@@ -168,6 +175,21 @@ export function buildRenderConfig(opts: {
     crf: qualityToCrf(quality),
     workers: opts.workers ?? 1,
   };
+}
+
+/**
+ * Why a render with 3D stages is not usable, or undefined. A stage registers
+ * its timeline only once it can draw, and the producer renders a scene whose
+ * timeline never came as a blank one with a warning.
+ */
+export async function undrawnStages(projectDir: string, warnings: ReadonlyArray<{ code: string }>): Promise<string | undefined> {
+  if (!warnings.some((warning) => warning.code.startsWith("sub_timeline_"))) return undefined;
+  const dir = join(projectDir, "compositions");
+  const files = (await readdir(dir).catch(() => [])).filter((file) => file.endsWith(".html"));
+  const stages: string[] = [];
+  for (const file of files) if ((await readFile(join(dir, file), "utf-8")).includes(STAGE_RUNTIME)) stages.push(`compositions/${file}`);
+  if (stages.length === 0) return undefined;
+  return `A scene never became ready, and this project has 3D stages, which render blank when they cannot load: ${stages.join(", ")}. Run \`vibe scene add <name> --stage <file> --force\` to install the stage's files again, and check that Chrome can use WebGL.`;
 }
 
 export function buildMediaOpenCommand(
@@ -333,7 +355,10 @@ export async function executeSceneRender(opts: SceneRenderOptions = {}): Promise
   });
   // The browser the preflight found, so the render does not fall back to a puppeteer download that may be missing.
   const browser = findChrome();
-  const job = createRenderJob(browser ? { ...config, producerConfig: resolveConfig({ chromePath: browser }) } : config);
+  const job = createRenderJob({
+    ...config,
+    producerConfig: resolveConfig({ ...(browser ? { chromePath: browser } : {}), ...(opts.gpu ? { browserGpuMode: "auto" as const } : {}) }),
+  });
   const start = Date.now();
 
   try {
@@ -358,6 +383,12 @@ export async function executeSceneRender(opts: SceneRenderOptions = {}): Promise
       root,
       error: err instanceof Error ? err.message : String(err),
     };
+  }
+
+  const stageProblem = await undrawnStages(projectDir, job.warnings ?? []);
+  if (stageProblem) {
+    await rm(outputPath, { force: true });
+    return { success: false, kind: "render", beat: opts.beatId ?? null, root, error: stageProblem };
   }
 
   // -- Audio assemble pass (post-producer) -------------------------------

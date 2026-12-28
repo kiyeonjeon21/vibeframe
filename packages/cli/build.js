@@ -84,6 +84,20 @@ await build({
   conditions: ["import"],
 });
 
+// The browser runtime of 3D stages, with Three.js inside: copied into the
+// projects that use it (src/commands/_shared/stage/stage.ts).
+await build({
+  entryPoints: { "stage/runtime": "src/stage-runtime/runtime.ts" },
+  bundle: true,
+  platform: "browser",
+  target: "es2022",
+  format: "esm",
+  outdir: "dist",
+  sourcemap: false,
+  minify: true,
+  treeShaking: true,
+});
+
 execFileSync(
   "tsc",
   ["--project", "tsconfig.json", "--emitDeclarationOnly", "--declarationMap", "false"],

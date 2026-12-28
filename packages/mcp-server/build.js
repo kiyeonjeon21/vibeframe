@@ -124,7 +124,13 @@ export async function buildServerBundle({ outDir = "dist", bundleHostDeps = fals
     copyFileSync(src, join(dotLottieOut, file));
   }
 
-  console.log(`Bundle complete: ${outDir}/index.js (+ hyperframe and dotLottie runtime siblings)`);
+  // A 3D stage copies its browser runtime into the project; stage.ts looks for it here.
+  const stageRuntime = resolve(root, "packages/cli/dist/stage/runtime.js");
+  if (!existsSync(stageRuntime)) throw new Error(`Missing ${stageRuntime} - build @vibeframe/cli first.`);
+  mkdirSync(join(outDir, "stage"), { recursive: true });
+  copyFileSync(stageRuntime, join(outDir, "stage/runtime.js"));
+
+  console.log(`Bundle complete: ${outDir}/index.js (+ hyperframe, dotLottie and stage runtime siblings)`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

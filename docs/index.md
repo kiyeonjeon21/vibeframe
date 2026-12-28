@@ -24,6 +24,7 @@ The map for people is [README.md](README.md).
 - [VibeFrame Docs](README.md) - `Reference` - The map of VibeFrame's documentation: which page answers which question.
 - [VibeFrame Recipes](recipes.md) - `Reference` - Copy-paste command recipes for common VibeFrame video tasks.
 - [VibeFrame Roadmap](roadmap.md) - `Roadmap` - What is being worked on now, next, and later, and what is not planned.
+- [3D Stages](stage.md) - `Guide` - Describing a 3D shot as a .stage.json file (GLB models, camera keys, lights) and rendering it as a scene of a VibeFrame project.
 - [Takes And The Spend Ledger](take-graph.md) - `Reference` - The record VibeFrame keeps of every paid generation: the take format, where takes live, how cost is attributed, promoting a take into a beat slot, extending or editing a video take, and the vibe take commands.
 - [VibeFrame Vision](vision.md) - `Vision` - Where VibeFrame is going and why: the media execution engine for humans and agents, who reaches it, its boundaries, and its principles.
 - [Media Workflows](workflows.md) - `Reference` - Declarative media workflows run by vibe run: the version 1 file format, inputs, references, conditions, retry, outcome contracts on steps with their verdicts, loop bounds and stop reasons, approval steps, budgets, parallelism, statuses, error codes, resume, and the commands to validate, plan, estimate, run, inspect, approve and resume a workflow.

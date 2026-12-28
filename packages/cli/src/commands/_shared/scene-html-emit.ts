@@ -21,6 +21,7 @@ import {
   overlayBox,
   type LottiePosition,
 } from "./lottie.js";
+import type { Stage } from "./stage/stage.js";
 
 export type ScenePreset =
   | "simple"
@@ -49,6 +50,13 @@ export interface SceneTranscriptWord {
 }
 
 export { LOTTIE_POSITIONS, type LottiePosition };
+
+/** A 3D shot that fills the scene: a checked stage and where its runtime was copied. */
+export interface StageSceneInput {
+  stage: Stage;
+  /** Project-relative path of the browser runtime. */
+  runtime: string;
+}
 
 /** Project-relative directory `vibe scene add --lottie` copies the dotLottie runtime into. */
 export const LOTTIE_RUNTIME_DIR = "assets/vendor/dotlottie";
@@ -101,6 +109,8 @@ export interface EmitSceneInput {
    * {@link LOTTIE_RUNTIME_DIR}.
    */
   lottie?: LottieOverlayInput;
+  /** A 3D stage drawn instead of the preset. The headline and kicker, when given, sit over it. */
+  stage?: StageSceneInput;
 }
 
 const GSAP_CDN = "https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js";
@@ -664,6 +674,40 @@ function buildLottieOverlay(
   return { markup, register };
 }
 
+/** The canvas, title and script of a 3D stage scene, in place of a preset. */
+function buildStageScene(input: EmitSceneInput, { stage, runtime }: StageSceneInput, id: string, duration: number): PresetParts & { register: string } {
+  const scope = `[data-composition-id="${id}"]`;
+  const headline = clean(input.headline);
+  const kicker = clean(input.kicker);
+  const size = fitFontSize(headline, Math.round(input.height * 0.075), Math.round(input.height * 0.04), 32);
+  const title = [kicker && `<p class="kicker">${esc(kicker)}</p>`, headline && `<h1>${esc(headline)}</h1>`].filter(Boolean).join("");
+  return {
+    css: `#${id} { background: ${stage.background ?? "#101418"}; }
+      #${id} .stage { position: absolute; inset: 0; width: ${input.width}px; height: ${input.height}px; }
+      #${id} .title { position: absolute; left: 5%; right: 5%; bottom: 7%; color: #fff; font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.6); }
+      #${id} .title h1 { margin: 0; font-size: ${size}px; font-weight: 700; line-height: 1.1; }
+      #${id} .title .kicker { margin: 0 0 0.6em; font-size: ${Math.round(input.height * 0.024)}px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }`,
+    body: `<canvas id="stage-${id}" class="stage" width="${input.width}" height="${input.height}"></canvas>${title ? `\n    <div class="title">${title}</div>` : ""}`,
+    timeline: `${crossfadeTweens(scope, duration)}${title ? `\n      tl.from('${scope} .title', { opacity: 0, y: 30, duration: 0.8, ease: 'power2.out' }, 0.4);` : ""}`,
+    // The timeline is registered only once the stage can draw: a render must fail rather than show an empty shot.
+    register: `(async () => {
+        const { createStage } = await import(new URL(${jsString(runtime)}, document.baseURI).href);
+        const draw = await createStage(document.getElementById("stage-${id}"), ${JSON.stringify(stage).replace(/</g, "\\u003c")});
+        let sceneTime = 0;
+        const stageClock = {
+          time(t) {
+            if (t === undefined) return sceneTime;
+            sceneTime = t;
+            draw(t);
+          },
+        };
+        draw(0);
+        tl.fromTo(stageClock, { time: 0 }, { time: ${duration}, duration: ${duration}, ease: "none" }, 0);
+        window.__timelines["${id}"] = tl;
+      })().catch((error) => console.error("[vibe] 3D stage failed to load:", error));`,
+  };
+}
+
 /**
  * Emit the full per-scene HTML. Returns a complete `<template>`-wrapped
  * composition ready to write to `compositions/scene-<id>.html`.
@@ -679,7 +723,8 @@ export function emitSceneHtml(input: EmitSceneInput): string {
   const beatId = input.id;
   const id = sceneCompositionId(beatId);
   const dur = Number(input.duration.toFixed(3));
-  const parts = buildPreset({ ...input, id, beatId, duration: dur });
+  const stageScene = input.stage ? buildStageScene(input, input.stage, id, dur) : null;
+  const parts = stageScene ?? buildPreset({ ...input, id, beatId, duration: dur });
 
   const audioBlock = input.audioPath
     ? `\n    <audio
@@ -694,7 +739,7 @@ export function emitSceneHtml(input: EmitSceneInput): string {
 
   const lottieLayer = input.lottie ? buildLottieOverlay(input.lottie, input, id, dur) : null;
   const lottieMarkup = lottieLayer ? `\n    ${lottieLayer.markup}` : "";
-  const register = lottieLayer?.register ?? `window.__timelines["${id}"] = tl;`;
+  const register = stageScene?.register ?? lottieLayer?.register ?? `window.__timelines["${id}"] = tl;`;
 
   return `<template id="${id}-template">
   <div id="${id}" data-composition-id="${id}" data-start="0" data-duration="${dur}" data-width="${input.width}" data-height="${input.height}">

@@ -27,6 +27,7 @@ export const renderCommand = new Command("render")
   .option("--quality <q>", `Quality preset: ${VALID_QUALITIES.join("|")}`, "standard")
   .option("--format <f>", `Output container: ${VALID_FORMATS.join("|")}`, "mp4")
   .option("--workers <n>", "Capture workers (1-16, default 1)", "1")
+  .option("--gpu", "Draw 3D stages on this computer's GPU: faster, but pixels differ between computers")
   .option("--open", "Open the rendered video in the OS default app after render")
   .option("--reveal", "Reveal the rendered video in Finder/file manager after render")
   .option("--silent", "Emit silent video (skip audio mux); add audio later with `vibe assemble`")
@@ -56,6 +57,7 @@ Examples:
       quality,
       format,
       workers,
+      gpu: options.gpu === true,
       openAfterRender: Boolean(options.open),
       revealInFinder: Boolean(options.reveal),
       silent: Boolean(options.silent),
@@ -85,6 +87,7 @@ Examples:
       quality,
       format,
       workers,
+      gpu: options.gpu === true,
       openAfterRender: Boolean(options.open),
       revealInFinder: Boolean(options.reveal),
       silent: Boolean(options.silent),
@@ -120,6 +123,7 @@ type RenderDryRunParams = {
   quality: RenderQuality;
   format: RenderFormat;
   workers: number;
+  gpu: boolean;
   openAfterRender: boolean;
   revealInFinder: boolean;
   silent: boolean;

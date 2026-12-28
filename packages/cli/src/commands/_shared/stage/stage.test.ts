@@ -1,0 +1,109 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { packGlb, skinnedTetrahedron, tetrahedron } from "../model3d/glb-fixture.js";
+import { emitSceneHtml } from "../scene-html-emit.js";
+import { undrawnStages } from "../scene-render.js";
+import { prepareStage, readStage, STAGE_RUNTIME, type Stage } from "./stage.js";
+
+let dir: string;
+let project: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "vibe-stage-"));
+  project = join(dir, "project");
+  mkdirSync(project);
+  writeFileSync(join(dir, "Robot One.glb"), skinnedTetrahedron());
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+const shot = (): Record<string, unknown> => ({
+  version: "0",
+  duration: 4,
+  models: [{ src: "Robot One.glb", clip: { name: "walk" } }],
+  camera: [{ time: 0, position: [0, 1, 5], target: [0, 1, 0] }],
+});
+function save(stage: unknown): string {
+  const file = join(dir, "shot.stage.json");
+  writeFileSync(file, typeof stage === "string" ? stage : JSON.stringify(stage));
+  return file;
+}
+async function problem(stage: unknown): Promise<string> {
+  const result = await prepareStage(save(stage), project);
+  return result.success ? "" : result.error;
+}
+
+describe("readStage", () => {
+  it("accepts the example in docs/stage.md", async () => {
+    const example = readFileSync(new URL("../../../../../../docs/stage.md", import.meta.url), "utf-8").match(/```json\n([\s\S]*?)```/)![1];
+    expect(await readStage(save(example))).toMatchObject({ success: true });
+  });
+
+  it.each([
+    ["not JSON", "{", /not JSON/],
+    ["an unknown member", { ...shot(), fog: 1 }, /fog/],
+    ["another version", { ...shot(), version: "1" }, /version/],
+    ["keys out of order", { ...shot(), camera: [{ time: 1, position: [0, 0, 1], target: [0, 0, 0] }, { time: 1, position: [0, 0, 2], target: [0, 0, 0] }] }, /camera: each key's time must be later/],
+    ["a color name", { ...shot(), background: "red" }, /background: must be a color like/],
+    ["a path beside a position", { ...shot(), models: [{ src: "a.glb", position: [0, 0, 0], path: [{ time: 0, position: [0, 0, 0] }] }] }, /models\.0: give either path/],
+  ])("refuses %s", async (_name, stage, message) => {
+    const result = await readStage(save(stage));
+    expect(result.success ? "" : result.error).toMatch(message);
+  });
+});
+
+describe("prepareStage", () => {
+  it("writes nothing until it is installed, then copies each model once under its content's name", async () => {
+    const stage = { ...shot(), models: [{ src: "Robot One.glb" }, { src: "./Robot One.glb", position: [2, 0, 0] }] };
+    const prepared = await prepareStage(save(stage), project);
+    if (!prepared.success) throw new Error(prepared.error);
+    expect(readdirSync(project)).toEqual([]);
+    expect(prepared.stage.models[0].src).toMatch(/^assets\/models\/robot-one-[0-9a-f]{12}\.glb$/);
+    expect(prepared.stage.models[1].src).toBe(prepared.stage.models[0].src);
+  });
+
+  it("refuses a clip the model does not have, naming the ones it has", async () => {
+    expect(await problem({ ...shot(), models: [{ src: "Robot One.glb", clip: { name: "run" } }] })).toMatch(/no clip "run".*walk/);
+  });
+
+  it("refuses a missing model, a URL, other bytes than the stage names, and a model that needs other files", async () => {
+    expect(await problem({ ...shot(), models: [{ src: "none.glb" }] })).toMatch(/models\.0\.src: File not found/);
+    expect(await problem({ ...shot(), models: [{ src: "https://example.com/a.glb" }] })).toMatch(/relative to the stage file/);
+    expect(await problem({ ...shot(), models: [{ src: "Robot One.glb", sha256: "0".repeat(64) }] })).toMatch(/its sha256 is/);
+    const { json, bin } = tetrahedron();
+    writeFileSync(join(dir, "outside.glb"), packGlb({ ...json, images: [{ uri: "skin.png" }] }, bin));
+    expect(await problem({ ...shot(), models: [{ src: "outside.glb" }] })).toMatch(/skin\.png/);
+    expect(existsSync(join(project, "assets"))).toBe(false);
+  });
+});
+
+describe("a render with a stage that never loaded", () => {
+  const timeout = [{ code: "sub_timeline_readiness_timeout" }];
+
+  it("is a failure, while other projects keep the producer's verdict", async () => {
+    mkdirSync(join(project, "compositions"));
+    writeFileSync(join(project, "compositions/scene-text.html"), "<p>still</p>");
+    expect(await undrawnStages(project, timeout)).toBeUndefined();
+    writeFileSync(join(project, "compositions/scene-hero.html"), `import("${STAGE_RUNTIME}")`);
+    expect(await undrawnStages(project, timeout)).toContain("compositions/scene-hero.html");
+    expect(await undrawnStages(project, [{ code: "media_load_failed" }])).toBeUndefined();
+  });
+});
+
+describe("a stage scene", () => {
+  const html = (over: Record<string, unknown> = {}) =>
+    emitSceneHtml({ id: "hero", preset: "simple", width: 1920, height: 1080, duration: 4, stage: { stage: shot() as Stage, runtime: STAGE_RUNTIME }, ...over });
+
+  it("draws the stage instead of the preset, with a title only when one is given", () => {
+    expect(html()).toContain('<canvas id="stage-scene-hero" class="stage" width="1920" height="1080">');
+    expect(html()).not.toContain('<h1>');
+    expect(html()).not.toContain('class="backdrop"');
+    expect(html({ headline: "Hello <3" })).toContain("<h1>Hello &lt;3</h1>");
+  });
+
+  it("keeps text in the stage from ending the script", () => {
+    const stage = { ...shot(), models: [{ src: "a.glb", clip: { name: "</script><b>" } }] } as Stage;
+    expect(html({ stage: { stage, runtime: STAGE_RUNTIME } })).not.toContain("</script><b>");
+  });
+});

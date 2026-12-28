@@ -55,7 +55,8 @@ import { runProjectLint, rootExists, type ProjectLintResult } from "./_shared/sc
 // `vibe render` and `vibe build` (top-level). The execute functions
 // themselves live in _shared/ and are still consumed by the top-level
 // commands and the manifest tools.
-import { exitWithError, failureFromError, generalError, usageError, outputSuccess, isJsonMode } from "./output.js";
+import { prepareStage, STAGE_RUNTIME, type PreparedStage } from "./_shared/stage/stage.js";
+import { exitWithError, failureFromError, generalError, usageError, outputSuccess, isJsonMode, type StructuredError } from "./output.js";
 import { actualCostSince, roundUsd } from "./_shared/actual-cost.js";
 import { estimateImageCostUsd } from "./_shared/image-cost.js";
 import { requireApiKey } from "../utils/api-key.js";
@@ -493,6 +494,7 @@ sceneCommand
     "Skip the word-level transcribe step (no transcript-<id>.json emitted)"
   )
   .option("--transcribe-language <code>", "BCP-47 language code passed to transcription (e.g. en, ko)")
+  .option("--stage <path>", "3D shot (.stage.json: GLB models, camera, lights) that fills the scene instead of a style preset")
   .option("--force", "Overwrite an existing compositions/scene-<id>.html")
   .option("--lottie <path>", "Lottie animation file (.json/.lottie) to overlay on the scene")
   .option(
@@ -570,6 +572,7 @@ sceneCommand
             lottieOpacity: options.lottieOpacity !== undefined ? lottieOpacity : null,
             lottieLoop: !options.lottieNoLoop,
             image: options.image,
+            stage: options.stage ?? null,
           },
         },
       });
@@ -599,6 +602,7 @@ sceneCommand
         skipTranscribe: options.transcribe === false,
         transcribeLanguage: options.transcribeLanguage,
         force: !!options.force,
+        stage: options.stage,
         lottie: options.lottie
           ? {
               src: options.lottie as string,
@@ -615,7 +619,7 @@ sceneCommand
 
       if (!result.success) {
         spinner?.fail(`Failed to add scene "${name}"`);
-        exitWithError(generalError(result.error ?? "Scene add failed"));
+        exitWithError(result.failure ?? generalError(result.error ?? "Scene add failed"));
       }
 
       if (isJsonMode()) {
@@ -629,8 +633,8 @@ sceneCommand
           startedAt,
           costUsd: roundUsd(metered.costUsd + (image?.costUsd ?? 0)),
           costEstimated: image !== undefined || metered.estimated,
-          warnings: [...metered.warnings, ...(image?.warnings ?? [])],
-          data: { ...result },
+          warnings: [...metered.warnings, ...(image?.warnings ?? []), ...(result.warnings ?? [])],
+          data: { ...result, warnings: undefined },
         });
         return;
       }
@@ -642,6 +646,8 @@ sceneCommand
       console.log(chalk.green("  +"), result.scenePath);
       if (result.audioPath) console.log(chalk.green("  +"), result.audioPath);
       if (result.imagePath) console.log(chalk.green("  +"), result.imagePath);
+      for (const model of result.stageModels ?? []) console.log(chalk.green("  +"), model);
+      for (const warning of result.warnings ?? []) console.log(chalk.yellow(`  ! ${warning}`));
       if (result.transcriptPath) console.log(chalk.green("  +"), result.transcriptPath);
       if (result.storyboardPath && result.storyboardSynced) {
         console.log(
@@ -722,12 +728,19 @@ export interface SceneAddOptions {
   force?: boolean;
   /** Lottie animation overlay options. */
   lottie?: LottieOverlayInput;
+  /** Path of a `.stage.json` file: a 3D shot drawn instead of the preset. */
+  stage?: string;
   /** Progress sink (CLI spinner / agent stream). */
   onProgress?: (msg: string) => void;
 }
 
 export interface SceneAddResult {
   success: boolean;
+  /** Structured cause of a failure, where one is known. */
+  failure?: StructuredError;
+  /** Project-relative paths of a 3D stage's copied models. */
+  stageModels?: string[];
+  warnings?: string[];
   id: string;
   preset: ScenePreset;
   start: number;
@@ -861,6 +874,16 @@ export async function executeSceneAdd(opts: SceneAddOptions): Promise<SceneAddRe
   }
   if (!dims) {
     return errResult("Could not determine canvas dimensions from index.html or vibe.project.yaml.");
+  }
+
+  // -- 3D stage: checked before anything is generated or written -----------
+  let prepared: PreparedStage | undefined;
+  if (opts.stage) {
+    if (opts.lottie || opts.visuals) return errResult("A 3D stage fills the whole scene, so it cannot be combined with a Lottie overlay or a backdrop image.");
+    opts.onProgress?.("Checking the 3D stage...");
+    const stage = await prepareStage(opts.stage, projectDir);
+    if (!stage.success) return { ...errResult(stage.error), failure: stage.failure };
+    prepared = stage;
   }
 
   // -- Resolve narration text ---------------------------------------------
@@ -1030,7 +1053,7 @@ export async function executeSceneAdd(opts: SceneAddOptions): Promise<SceneAddRe
   const cfg = await loadVibeProjectConfig(projectDir);
   const fallback = cfg?.defaultSceneDuration ?? 5;
   const NARRATION_TAIL_BUFFER = 0.5;
-  const userDur = opts.duration;
+  const userDur = opts.duration ?? prepared?.stage.duration;
   const audioMinDur =
     narrationDuration !== undefined
       ? narrationDuration + SCENE_OVERLAP_SECONDS + NARRATION_TAIL_BUFFER
@@ -1082,6 +1105,7 @@ export async function executeSceneAdd(opts: SceneAddOptions): Promise<SceneAddRe
 
   // -- Emit scene HTML -----------------------------------------------------
   opts.onProgress?.("Emitting scene HTML...");
+  await prepared?.install();
   const sceneHtml = emitSceneHtml({
     id,
     preset: opts.preset,
@@ -1095,6 +1119,7 @@ export async function executeSceneAdd(opts: SceneAddOptions): Promise<SceneAddRe
     audioPath: audioRelPath,
     transcript: transcriptWords,
     lottie: lottieInput,
+    stage: prepared ? { stage: prepared.stage, runtime: STAGE_RUNTIME } : undefined,
   });
   await mkdir(dirname(scenePath), { recursive: true });
   await writeFile(scenePath, sceneHtml, "utf-8");
@@ -1135,6 +1160,8 @@ export async function executeSceneAdd(opts: SceneAddOptions): Promise<SceneAddRe
     rootPath: relative(process.cwd(), rootPath) || rootPath,
     audioPath: audioAbsPath ? relative(process.cwd(), audioAbsPath) || audioAbsPath : undefined,
     imagePath: imageAbsPath ? relative(process.cwd(), imageAbsPath) || imageAbsPath : undefined,
+    stageModels: prepared ? [...new Set(prepared.stage.models.map((model) => model.src))] : undefined,
+    warnings: prepared?.warnings,
     lottiePath: lottieAbsPath ? relative(process.cwd(), lottieAbsPath) || lottieAbsPath : undefined,
     storyboardPath,
     storyboardSynced,
