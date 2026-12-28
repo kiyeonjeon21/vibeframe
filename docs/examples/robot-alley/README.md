@@ -1,6 +1,6 @@
 # The Robot in the Alley
 
-Two short films of one 3D robot in one 3D alley: a 20-second walk home at dusk, and a 12-second clear morning in which it also runs.
+Two short films of one 3D robot in one 3D alley: a 20-second walk home at dusk ([watch it](https://vibeframe.ai/media/vibeframe-alley-dusk.mp4)), and a 12-second clear morning in which it also runs ([watch it](https://vibeframe.ai/media/vibeframe-alley-morning.mp4)).
 The first cost $1.29 to make.
 The second cost nothing: it uses the same robot, alley and sounds, with other cameras and another light.
 

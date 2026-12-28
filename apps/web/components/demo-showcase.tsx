@@ -1,4 +1,4 @@
-import { Film, LayoutGrid, PlayCircle } from "lucide-react";
+import { Box, Film, LayoutGrid, PlayCircle } from "lucide-react";
 
 /**
  * Served from this site, not from a GitHub release: GitHub sends release
@@ -30,11 +30,19 @@ const SWELL_TAKES = [
   { take: "Final", settings: "Grok 1.5, 720p", cost: "$0.71", note: "cue revised to stay on the swell; in the film" },
 ];
 
-/** The finished film, and how one of its shots was chosen. */
+/**
+ * Two films from the same 3D models, encoded like the flagship film from the
+ * 1080p renders. The project is in docs/examples/robot-alley.
+ */
+const ALLEY_MORNING = { video: "/media/vibeframe-alley-morning.mp4", poster: "/alley-morning-poster.jpg" };
+const ALLEY_DUSK = { video: "/media/vibeframe-alley-dusk.mp4", poster: "/alley-dusk-poster.jpg" };
+
+/** The finished film, two films of one 3D robot, and how one shot was chosen. */
 export function DemoShowcase() {
   return (
     <div className="grid gap-6">
       <FlagshipCard />
+      <AlleyCard />
       <TakeSheetCard />
     </div>
   );
@@ -78,6 +86,60 @@ export function FlagshipCard() {
           </a>
           .
         </p>
+      </div>
+    </article>
+  );
+}
+
+function AlleyCard() {
+  return (
+    <article className="overflow-hidden rounded-xl border border-border/60 bg-secondary/35 shadow-xl">
+      <video
+        src={ALLEY_MORNING.video}
+        poster={ALLEY_MORNING.poster}
+        aria-label="A clear morning after rain: an orange robot walks down an alley, passes the camera, and runs toward it"
+        controls
+        playsInline
+        preload="none"
+        className="aspect-video w-full bg-black object-contain"
+      />
+      <div className="grid gap-5 p-5 md:grid-cols-2">
+        <div>
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+            <Box className="w-4 h-4" />
+            3D stages, experimental
+          </div>
+          <h3 className="text-xl font-semibold text-foreground">One robot, one alley, two films</h3>
+          <p className="mt-2 text-sm leading-6 text-muted-foreground">
+            The robot was made from two pictures and given a skeleton with a walk and a run. The film
+            at dusk came first and cost $1.29 to generate, sound included. The one in the morning
+            uses the same models with other cameras and another light, and cost nothing more. Both
+            are rendered on your own computer from a file you can edit.{" "}
+            <a
+              href="https://github.com/kiyeonjeon21/vibeframe/tree/main/docs/examples/robot-alley"
+              target="_blank"
+              rel="noreferrer"
+              className="text-primary hover:underline"
+            >
+              The files, commands and costs
+            </a>
+            .
+          </p>
+        </div>
+        <figure>
+          <video
+            src={ALLEY_DUSK.video}
+            poster={ALLEY_DUSK.poster}
+            aria-label="Dusk after rain: the same robot walks home through the same alley"
+            controls
+            playsInline
+            preload="none"
+            className="aspect-video w-full rounded-lg bg-black object-contain"
+          />
+          <figcaption className="mt-2 text-xs text-muted-foreground">
+            The first film: the walk home at dusk, 20 seconds.
+          </figcaption>
+        </figure>
       </div>
     </article>
   );
