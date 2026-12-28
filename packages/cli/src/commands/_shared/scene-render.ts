@@ -34,9 +34,6 @@ import { executeSceneAssemble } from "./scene-assemble.js";
 import { readProjectConfig } from "./project-config.js";
 import { aspectToDims, type SceneAspect } from "./scene-project.js";
 
-/** With --json, stderr holds only the error envelope; the render's own warnings are on the job. */
-const SILENT = { error() {}, warn() {}, info() {}, debug() {}, isLevelEnabled: () => false };
-
 export type RenderFps = 24 | 30 | 60;
 export type RenderQuality = "draft" | "standard" | "high";
 export type RenderFormat = "mp4" | "webm" | "mov";
@@ -361,7 +358,6 @@ export async function executeSceneRender(opts: SceneRenderOptions = {}): Promise
   const browser = findChrome();
   const job = createRenderJob({
     ...config,
-    ...(isJsonMode() ? { logger: SILENT } : {}),
     producerConfig: resolveConfig({ ...(browser ? { chromePath: browser } : {}), ...(opts.gpu ? { browserGpuMode: "auto" as const } : {}) }),
   });
   const start = Date.now();
@@ -378,7 +374,8 @@ export async function executeSceneRender(opts: SceneRenderOptions = {}): Promise
         (j, msg) =>
           opts.onProgress?.(j.progress > 1 ? j.progress / 100 : j.progress, j.currentStage ?? msg),
         opts.signal,
-      )
+      ),
+      { drop: isJsonMode() }
     );
   } catch (err) {
     return {
