@@ -171,6 +171,20 @@ describe("image provider specifics", () => {
     expect(net.requests[0].headers["x-goog-api-key"]).toBe("k");
   });
 
+  it.each(["PROHIBITED_CONTENT", "IMAGE_PROHIBITED_CONTENT", "IMAGE_SAFETY"])("Gemini reports an answer stopped for %s as moderation, which is not worth a retry", async (finishReason) => {
+    net.on("POST", ROUTES.gemini.host, ROUTES.gemini.path, () => jsonResponse({ candidates: [{ finishReason }] }));
+    const gemini = await createImageGenerator("gemini", "k");
+    const error = await rejection(gemini.createImage({ prompt: "x" }));
+    expect(error.kind).toBe("moderation");
+    expect(error.message).toContain(finishReason);
+  });
+
+  it("Gemini reports an answer without an image for any other reason as a provider failure", async () => {
+    net.on("POST", ROUTES.gemini.host, ROUTES.gemini.path, () => jsonResponse({ candidates: [{ finishReason: "NO_IMAGE" }] }));
+    const gemini = await createImageGenerator("gemini", "k");
+    expect((await rejection(gemini.createImage({ prompt: "x" }))).kind).toBe("provider");
+  });
+
   it("Gemini Pro edits up to 14 images", async () => {
     const gemini = await createImageGenerator("gemini", "k");
     expect(gemini.maxEditImages("pro")).toBe(14);

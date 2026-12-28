@@ -56,7 +56,7 @@ import { runProjectLint, rootExists, type ProjectLintResult } from "./_shared/sc
 // themselves live in _shared/ and are still consumed by the top-level
 // commands and the manifest tools.
 import { prepareStage, STAGE_RUNTIME, type PreparedStage } from "./_shared/stage/stage.js";
-import { exitWithError, failureFromError, generalError, usageError, outputSuccess, isJsonMode, type StructuredError } from "./output.js";
+import { exitWithError, failureFromError, generalError, usageError, lookupCostEstimateUpperBound, outputSuccess, isJsonMode, type StructuredError } from "./output.js";
 import { actualCostSince, roundUsd } from "./_shared/actual-cost.js";
 import { estimateImageCostUsd } from "./_shared/image-cost.js";
 import { requireApiKey } from "../utils/api-key.js";
@@ -546,10 +546,16 @@ sceneCommand
 
     if (options.dryRun) {
       const id = slugifySceneName(name);
+      const speaks = options.audio !== false && (options.narration || options.narrationFile);
+      const pictures = options.image !== false && options.visuals;
       outputSuccess({
         command: "scene add",
         startedAt,
         dryRun: true,
+        // Speech and its transcript have no price before they run, so only then does the ceiling apply.
+        costUsd: speaks
+          ? lookupCostEstimateUpperBound("scene add")
+          : pictures ? estimateImageCostUsd(options.imageProvider ?? "gemini", undefined, 1).costUsd : 0,
         data: {
           params: {
             name,

@@ -528,11 +528,15 @@ editCommand
       exitWithError(usageError(`Unknown ${provider} image model "${options.model}". Valid: ${modelAliases(provider, "image").join(", ")}.`));
     }
 
+    // Image providers are not metered: one edited image at list price.
+    const cost = estimateImageCostUsd(provider, options.model, 1, options.size);
     if (options.dryRun) {
       outputSuccess({
         command: "edit image",
         startedAt,
         dryRun: true,
+        costUsd: cost.costUsd,
+        warnings: cost.warnings,
         data: {
           params: {
             imagePaths: imagePaths.map((p: string) => resolve(process.cwd(), p)),
@@ -566,8 +570,6 @@ editCommand
     }
 
     if (isJsonMode()) {
-      // Image providers are not metered: one edited image at list price.
-      const cost = estimateImageCostUsd(provider, options.model, 1, options.size);
       outputSuccess({
         command: "edit image",
         startedAt,

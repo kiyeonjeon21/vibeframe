@@ -20,6 +20,7 @@ import { providerRequest } from "../shared/http.js";
 import { resolveCatalogModel } from "../video/models.js";
 import { geminiGenerateContent, geminiGenerateText, type GeminiPart } from "./gemini-text.js";
 import type { TextGenerator, TextRequest, TextResult } from "../text/contract.js";
+import { isRefusal } from "./finish-reason.js";
 
 /**
  * Video analysis options for Gemini
@@ -198,11 +199,12 @@ export class GeminiProvider implements AIProvider, ImageGenerator, TextGenerator
     if (images.length === 0) {
       const blockReason = data.promptFeedback?.blockReason;
       const finishReason = data.candidates?.[0]?.finishReason;
+      const refused = blockReason ?? (isRefusal(finishReason) ? finishReason : undefined);
       throw new ProviderError({
-        kind: blockReason || finishReason === "SAFETY" || finishReason === "IMAGE_SAFETY" ? "moderation" : "provider",
+        kind: refused ? "moderation" : "provider",
         provider: this.imageProvider,
-        message: blockReason
-          ? `Blocked by safety filter: ${blockReason}`
+        message: refused
+          ? `Blocked by safety filter: ${refused}`
           : `Model returned no image${finishReason ? ` (finishReason: ${finishReason})` : ""}`,
       });
     }

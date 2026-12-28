@@ -114,7 +114,8 @@ function envelopeCalls(): Array<{ file: string; command: string; body: string }>
 
 describe("cost reporting", () => {
   const paid = paidCommands();
-  const calls = envelopeCalls().filter((call) => !/dryRun:\s*true/.test(call.body));
+  const envelopes = envelopeCalls();
+  const calls = envelopes.filter((call) => !/dryRun:\s*true/.test(call.body));
 
   it("classifies every non-free command", () => {
     expect(paid.filter((command) => !(command in COST_REPORTING))).toEqual([]);
@@ -124,6 +125,13 @@ describe("cost reporting", () => {
   it("estimate commands pass an explicit costUsd on every real-run envelope", () => {
     const missing = calls
       .filter((call) => COST_REPORTING[call.command]?.reporting === "estimate" && !call.body.includes("costUsd"))
+      .map((call) => `${call.file}: ${call.command}`);
+    expect(missing).toEqual([]);
+  });
+
+  it("estimate commands show the same price in a dry run, not the ceiling of the tier", () => {
+    const missing = envelopes
+      .filter((call) => /dryRun:\s*true/.test(call.body) && COST_REPORTING[call.command]?.reporting === "estimate" && !call.body.includes("costUsd"))
       .map((call) => `${call.file}: ${call.command}`);
     expect(missing).toEqual([]);
   });

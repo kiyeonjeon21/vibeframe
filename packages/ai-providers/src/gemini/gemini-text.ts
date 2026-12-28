@@ -9,6 +9,7 @@ import { providerRequest } from "../shared/http.js";
 import { DEFAULT_MAX_OUTPUT_TOKENS, type TextRequest, type TextResult } from "../text/contract.js";
 import { resolveCatalogModel } from "../video/models.js";
 import { recordTokenUsage } from "../usage/meter.js";
+import { isRefusal } from "./finish-reason.js";
 
 const PROVIDER = "gemini";
 
@@ -83,7 +84,7 @@ export async function geminiGenerateContent(
   }
   const candidate = data.candidates?.[0];
   const blockReason = data.promptFeedback?.blockReason;
-  if (blockReason || candidate?.finishReason === "SAFETY" || candidate?.finishReason === "PROHIBITED_CONTENT") {
+  if (blockReason || isRefusal(candidate?.finishReason)) {
     throw new ProviderError({
       kind: "moderation",
       provider: PROVIDER,
