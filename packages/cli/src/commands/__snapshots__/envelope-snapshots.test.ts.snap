@@ -1668,6 +1668,52 @@ exports[`CLI --describe schemas (drift detection) > vibe generate image --descri
 }
 `;
 
+exports[`CLI --describe schemas (drift detection) > vibe generate model --describe 1`] = `
+{
+  "cost": "high",
+  "description": "Generate a 3D model (GLB) from an image, on fal.ai",
+  "name": "generate.model",
+  "note": "3D model (GLB) from an image.",
+  "parameters": {
+    "properties": {
+      "apiKey": {
+        "description": "fal.ai API key (or set FAL_API_KEY env)",
+        "type": "string",
+      },
+      "dryRun": {
+        "description": "Check the request and show its price without running it",
+        "type": "boolean",
+      },
+      "image": {
+        "description": "Image of one object or character (PNG, JPEG, WebP, or a URL)",
+        "type": "string",
+      },
+      "model": {
+        "description": "Model: trellis $0.02 (default), tripo $0.4, meshy $1.2",
+        "type": "string",
+      },
+      "noWait": {
+        "description": "Submit the job and return; collect it with vibe status job",
+        "type": "boolean",
+      },
+      "output": {
+        "description": "Output file path (default: model.glb)",
+        "type": "string",
+      },
+      "rig": {
+        "description": "Add a humanoid skeleton with walking and running clips (meshy, +$0.2)",
+        "type": "boolean",
+      },
+    },
+    "required": [
+      "image",
+    ],
+    "type": "object",
+  },
+  "surface": "public",
+}
+`;
+
 exports[`CLI --describe schemas (drift detection) > vibe generate motion --describe 1`] = `
 {
   "cost": "high",
@@ -4534,11 +4580,12 @@ exports[`CLI --describe schemas (drift detection) > vibe take list --describe 1`
         "type": "boolean",
       },
       "kind": {
-        "description": "Only this kind: video, image, audio",
+        "description": "Only this kind: video, image, audio, model",
         "enum": [
           "video",
           "image",
           "audio",
+          "model",
         ],
         "type": "string",
       },
@@ -4577,11 +4624,12 @@ exports[`CLI --describe schemas (drift detection) > vibe take log --describe 1`]
         "type": "boolean",
       },
       "kind": {
-        "description": "Only this kind: video, image, audio",
+        "description": "Only this kind: video, image, audio, model",
         "enum": [
           "video",
           "image",
           "audio",
+          "model",
         ],
         "type": "string",
       },

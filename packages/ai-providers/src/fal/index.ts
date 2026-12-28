@@ -19,3 +19,16 @@ defineProvider({
     "generate video -p seedance --ref-images <images...> (reference-to-video)",
   ],
 });
+
+defineProvider({
+  id: "fal",
+  label: "fal.ai",
+  displayName: "3D models",
+  gateway: "fal.ai",
+  models: ["trellis", "tripo", "meshy"],
+  capabilities: ["image-to-3d"],
+  apiKey: "fal",
+  kinds: ["model"],
+  resolverPriority: { model: 1 },
+  commandsUnlocked: ["generate model (3D model from an image)"],
+});

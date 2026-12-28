@@ -491,6 +491,7 @@ export const COST_ESTIMATES: Record<string, { min: number; max: number; unit: st
   "edit motion-overlay": { min: 0, max: 0.10, unit: "per video" },
   // High
   "generate video": { min: 0.50, max: 5.00, unit: "per video" },
+  "generate model": { min: 0.02, max: 1.40, unit: "per model" },
   "generate video-extend": { min: 0.50, max: 5.00, unit: "per video" },
   "take extend": { min: 0.50, max: 5.00, unit: "per video" },
   "take edit": { min: 0.50, max: 5.00, unit: "per video" },

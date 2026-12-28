@@ -23,6 +23,9 @@ import {
   executeVideoCancel,
   executeVideoExtend,
 } from "../../commands/ai-video.js";
+import { executeGenerateModel, generatedModelData } from "../../commands/_shared/model3d/generate.js";
+import { modelSummaryLines } from "../../commands/_shared/model3d/inspect.js";
+import { model3dChoices } from "../../commands/generate/model.js";
 import { createAndWriteJobRecord } from "../../commands/_shared/status-jobs.js";
 import { estimateImageCostUsd } from "../../commands/_shared/image-cost.js";
 import { upperBoundCost } from "../../commands/_shared/actual-cost.js";
@@ -494,6 +497,37 @@ export const generateVideoExtendTool = defineTool({
   },
 });
 
+// ── generate_model ──────────────────────────────────────────────────────────
+
+export const generateModelTool = defineTool({
+  name: "generate_model",
+  category: "generate",
+  cost: "high",
+  title: "Generate 3D Model",
+  annotations: { readOnly: false, openWorld: true },
+  description:
+    "Generate a 3D model (GLB) from one image of an object or character, on fal.ai. Paid, and takes minutes; confirm the spend first. The result is inspected, and the report is in data.inspection. With wait=false, or when the wait runs out, data.status is running: poll status_job with data.jobId, never run this tool again for the same model. Requires FAL_API_KEY.",
+  schema: z.object({
+    image: z.string().describe("Path or URL of the image (PNG, JPEG or WebP)"),
+    output: z.string().optional().describe("Output .glb path (default: model.glb, or the next free model-N.glb)"),
+    model: z.string().optional().describe(`Model: ${model3dChoices()}`),
+    rig: z.boolean().optional().describe("Add a humanoid skeleton with walking and running clips, saved beside the model (meshy, +$0.2)"),
+    wait: z.boolean().optional().describe("Wait for completion (default: true)"),
+  }),
+  async execute(args, ctx) {
+    const result = await executeGenerateModel({ ...args, cwd: ctx.workingDirectory, take: { via: "mcp", command: "generate_model" } });
+    if (!result.success) return failedTool(result, "3D generation failed");
+    return {
+      success: true,
+      data: { ...generatedModelData(result), costUsd: result.costUsd, costEstimated: true, warnings: result.warnings },
+      humanLines: [
+        `✅ 3D model (${result.model}, ${result.status}) → ${result.outputPath ?? result.jobId}`,
+        ...(result.inspection?.model ? modelSummaryLines(result.inspection.model) : []),
+      ],
+    };
+  },
+});
+
 export const generateTools: readonly AnyTool[] = [
   generateMotionTool as unknown as AnyTool,
   generateNarrationTool as unknown as AnyTool,
@@ -504,4 +538,5 @@ export const generateTools: readonly AnyTool[] = [
   generateVideoTool as unknown as AnyTool,
   generateVideoCancelTool as unknown as AnyTool,
   generateVideoExtendTool as unknown as AnyTool,
+  generateModelTool as unknown as AnyTool,
 ];

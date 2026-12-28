@@ -1,6 +1,6 @@
 ---
 provider: fal
-checked: 2026-12-13
+checked: 2026-12-28
 env: [FAL_API_KEY, FAL_KEY]
 models_endpoint: none
 models_in_use:
@@ -20,6 +20,9 @@ models_in_use:
   - bytedance/seedance-2.5/flash/image-to-video
   - bytedance/seedance-2.5/flash/text-to-video
   - bytedance/seedance-2.5/flash/reference-to-video
+  - fal-ai/trellis              # `generate model`, the default
+  - tripo3d/h3.5/image-to-3d
+  - meshy/v7.5/image-to-3d
 models_recommended: []
 ---
 
@@ -46,6 +49,22 @@ Per-second figures below are fal's own 16:9 approximations.
 | `fal-ai/bytedance/seedance/v1*/...` | video | v1 lite deprecated, v1 pro / v1.5 pro active | not checked | Older generation (probe) |
 | `bytedance/seedream/v5/{pro,lite,flash}/...`, `fal-ai/bytedance/seedream/v4.5/...` | image | active (v3 deprecated) | not checked | Text-to-image, edit, layerize (probe) |
 | `fal-ai/flux-2`, `fal-ai/flux-2/klein/...` | image | active | not checked | FLUX.2 base plus klein 4b / 9b LoRA variants (probe) |
+
+### 3D models
+
+All three are `active` with `license_type: commercial` and no `retires_at` (probe, 2026-12-28).
+VibeFrame's catalog ID is the endpoint.
+
+| ID | Price per generation | Input we send | Output |
+|---|---|---|---|
+| `fal-ai/trellis` | $0.02 | `image_url` | `model_mesh` (GLB) |
+| `tripo3d/h3.5/image-to-3d` | $0.40 with standard textures (the default); $0.30 untextured, $0.50 detailed, $0.60 extreme, detailed geometry +$0.15 | `image_url` | `model_urls.glb` or `.pbr_model`; `model_mesh` may be a GLB or an FBX |
+| `meshy/v7.5/image-to-3d` | $1.20 with 2K or 4K textures (the default); $0.80 untextured, $1.40 with 8K; rigging +$0.20, animation +$0.12 | `image_url`, `target_formats: ["glb"]`; for `--rig` also `enable_rigging`, `should_remesh` (rigging requires it) and `pose_mode: "a-pose"` | `model_glb`; rigged: `rigged_character_glb` and `basic_animations.walking_glb`, `.running_glb` |
+
+`meshy/v7/*` retires 2026-12-31; use 7.5 (docs).
+
+One TRELLIS run through `vibe generate model` took 66 s from start to saved file, and gave a 1.3 MB GLB with 9,586 triangles, one 1024 px texture, and a longest side of about 1 unit (probe, 2026-12-28).
+Tripo and Meshy were not run: their output fields are from the docs.
 
 ## API shape
 
@@ -89,7 +108,8 @@ Per-second figures below are fal's own 16:9 approximations.
 
 - `packages/ai-providers/src/fal/queue.ts` - `FalQueue`: submit, poll, cancel, uploads and errors, for every fal model.
 - `packages/ai-providers/src/fal/FalProvider.ts` - Seedance: endpoints, input fields, limits, output, and `estimateSeedanceVideoCostUsd`.
-- `packages/ai-providers/src/fal/index.ts` - the registry entry (`seedance`).
+- `packages/ai-providers/src/fal/FalModel3dProvider.ts` - 3D models: each endpoint's input and where its files are.
+- `packages/ai-providers/src/fal/index.ts` - the registry entries (`seedance`, `fal`).
 - `packages/cli/src/commands/_shared/video-jobs.ts` - the video job path shared by the CLI, builds and MCP.
 - `packages/cli/src/testing/fake-provider-network.ts` - the fake queue and storage the tests use.
 
@@ -101,6 +121,7 @@ Per-second figures below are fal's own 16:9 approximations.
 
 ## Sources
 
+- https://fal.ai/models/fal-ai/trellis/llms.txt, https://fal.ai/models/tripo3d/h3.5/image-to-3d/llms.txt, https://fal.ai/models/meshy/v7.5/image-to-3d/llms.txt (2026-12-28)
 - Live probe, 2026-10-04: `GET https://api.fal.ai/v1/models?q=seedance`, `?q=seedream`, `?q=flux-2`.
 - Likeness 422 observation, 2026-07-26: MODELS.md, commits 068af98 (#319) and 66f383e (#325).
 - https://fal.ai/models/bytedance/seedance-2.0/text-to-video/llms.txt (2026-10-04)

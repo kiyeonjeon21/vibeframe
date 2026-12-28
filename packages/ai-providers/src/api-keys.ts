@@ -73,9 +73,9 @@ defineApiKey({
   envAliases: ["FAL_KEY"],
   label: "fal.ai",
   showInSetup: true,
-  setupDescription: "Seedance 2.0 video gen ($$, default since v0.57)",
+  setupDescription: "Seedance 2.0 video gen ($$, default since v0.57), 3D models ($)",
   envExampleComment:
-    "fal.ai API Key (Seedance 2.0 video — default text/image-to-video since v0.57, Artificial Analysis ELO #2)",
+    "fal.ai API Key (Seedance 2.0 video — default text/image-to-video since v0.57, Artificial Analysis ELO #2; 3D models)",
   envExampleUrl: "https://fal.ai/dashboard/keys",
   // fal keys are `<key-id>:<key-secret>` (both UUIDs). The colon is the
   // structural marker — same approach as Kling. Don't pin the UUID shape

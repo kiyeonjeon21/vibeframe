@@ -17,6 +17,7 @@ export type ModelKind =
   | "llm"
   | "image"
   | "video"
+  | "model"
   | "speech"
   | "music"
   | "sound-effect"
@@ -27,7 +28,7 @@ export type ModelStatus = "ga" | "preview" | "legacy" | "deprecated";
 export interface ModelPrice {
   usd: number;
   /** What one `usd` buys. */
-  per: "image" | "second" | "minute" | "hour" | "1K characters" | "1M input tokens";
+  per: "image" | "generation" | "second" | "minute" | "hour" | "1K characters" | "1M input tokens";
   /** Conditions the price assumes (quality, resolution, tier). */
   basis?: string;
   /**
@@ -36,6 +37,8 @@ export interface ModelPrice {
    * priced at that size's rate.
    */
   bySize?: Readonly<Record<string, number>>;
+  /** What each option adds to `usd`, for models that charge for them; an option not listed is one the model does not have. */
+  addOns?: { rig?: number };
   /** USD per 1M output tokens, for token-priced models. Thinking and reasoning tokens bill as output. */
   outputUsd?: number;
   /**
@@ -137,6 +140,11 @@ export const MODEL_CATALOG: readonly ModelSpec[] = [
   { id: "kling-v2-5-turbo", provider: "kling", kind: "video", label: "Kling v2.5 Turbo", aliases: ["v2.5-turbo", "v2.5"], status: "ga", api: "legacy", durationSec: [5, 10], resolutions: ["720p", "1080p"], price: { usd: 0.042, per: "second", basis: "`std` 720p", bySize: { "720p": 0.042, "1080p": 0.07 } }, note: "5 or 10 s, no audio" },
   { id: "gen4.5", provider: "runway", kind: "video", label: "Runway Gen-4.5", default: true, status: "ga", price: { usd: 0.12, per: "second" }, note: "2-10 s, no audio" },
   { id: "gen4_turbo", provider: "runway", kind: "video", label: "Runway Gen-4 Turbo", status: "ga", price: { usd: 0.05, per: "second" }, note: "Image-to-video only, no audio" },
+
+  // ── 3D models (fal endpoints; the ID is the endpoint) ─────────────────
+  { id: "fal-ai/trellis", provider: "fal", kind: "model", label: "TRELLIS", aliases: ["trellis"], default: true, status: "ga", price: { usd: 0.02, per: "generation" }, note: "Quick, cheap draft from one image" },
+  { id: "tripo3d/h3.5/image-to-3d", provider: "fal", kind: "model", label: "Tripo H3.5", aliases: ["tripo"], status: "ga", price: { usd: 0.4, per: "generation", basis: "standard textures" }, note: "Detailed geometry, PBR textures" },
+  { id: "meshy/v7.5/image-to-3d", provider: "fal", kind: "model", label: "Meshy 7.5", aliases: ["meshy"], status: "ga", price: { usd: 1.2, per: "generation", basis: "2K textures", addOns: { rig: 0.2 } }, note: "Textured; `--rig` adds a humanoid skeleton with walking and running clips" },
 
   // ── Audio ─────────────────────────────────────────────────────────────
   { id: "eleven_v3", provider: "elevenlabs", kind: "speech", label: "ElevenLabs v3", aliases: ["v3"], default: true, status: "ga", price: { usd: 0.08, per: "1K characters" }, note: "5,000 characters per request" },

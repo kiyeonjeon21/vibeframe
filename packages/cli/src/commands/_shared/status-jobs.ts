@@ -3,10 +3,11 @@ import { existsSync, statSync } from "node:fs";
 import { copyFile, mkdir, readFile, readdir, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, join, parse, relative, resolve } from "node:path";
 
-import { VIDEO_GENERATOR_PROVIDERS, recordUsage, type VideoJob, type VideoUsage } from "@vibeframe/ai-providers";
+import { MODEL3D_PROVIDERS, VIDEO_GENERATOR_PROVIDERS, recordUsage, type VideoJob, type VideoUsage } from "@vibeframe/ai-providers";
 import { executeVideoStatus } from "../ai-video.js";
 import { executeMusicStatus } from "../generate/music-status.js";
 import { settleSubmittedTake } from "../../takes/settle.js";
+import { collectModel3dJob, openModel3dGenerator } from "./model3d/jobs.js";
 import type { BuildAssetKind } from "./build-cache.js";
 import { writeAssetMetadata } from "./build-asset-metadata.js";
 import type { ReviewAction, ReviewActionCostTier, ReviewFixOwner } from "./review-report.js";
@@ -22,7 +23,7 @@ export type JobStatus = "queued" | "running" | "completed" | "failed" | "cancell
  * records are updated in-process, so refresh just reads the file (plus orphan
  * detection when the owning process died).
  */
-export type JobType = "generate-video" | "generate-music" | "build" | "render";
+export type JobType = "generate-video" | "generate-model" | "generate-music" | "build" | "render";
 
 /** Local in-process jobs (see {@link JobType}). */
 export function isLocalJob(record: Pick<JobRecord, "jobType">): boolean {
@@ -461,6 +462,13 @@ export async function refreshJobRecord(
       }
       await maybeCacheOutput(updated);
       await maybeWriteCompletedAssetMetadata(updated);
+    } else if (record.jobType === "generate-model") {
+      if (!record.providerJob) throw new Error("The record has no provider job to read.");
+      const { state, saved } = await collectModel3dJob(await openModel3dGenerator(record.provider), record.providerJob, {
+        output: resolveRefreshOutput(record, opts) ?? resolve(record.workingDirectory, "model.glb"),
+        wait: opts.wait,
+      });
+      updated = updateRecordFromProvider(record, { status: state.status, outputPath: saved[0]?.path, error: state.error?.message });
     } else if (record.jobType === "generate-music") {
       const result = await refreshMusicStatus(record.providerTaskId, opts.wait);
       if (!result.success) throw new Error(result.error ?? "Music status check failed");
@@ -795,6 +803,9 @@ function liveSupport(record: JobRecord): { supported: boolean; error?: string } 
     record.jobType === "generate-video" &&
     (VIDEO_GENERATOR_PROVIDERS as readonly string[]).includes(record.provider)
   ) {
+    return { supported: true };
+  }
+  if (record.jobType === "generate-model" && (MODEL3D_PROVIDERS as readonly string[]).includes(record.provider)) {
     return { supported: true };
   }
   if (record.jobType === "generate-music" && record.provider === "replicate") {

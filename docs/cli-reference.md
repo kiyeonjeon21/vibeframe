@@ -117,13 +117,13 @@ Generated from the live `surface` field in `vibe schema --list`. Use
 `vibe schema --list --surface public` for the small first-run command
 surface, and inspect `replacement` on legacy commands before using them.
 
-| Surface      | Count | Examples                                                                                                                                                                                                                |
-| ------------ | ----: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Public**   |    40 | `generate.image` · `generate.video` · `generate.narration` · `generate.sound-effect` · `generate.music` · `generate.thumbnail` · `edit.silence-cut` · `edit.caption` · `edit.noise-reduce` · `edit.jump-cut` · +30 more |
-| **Agent**    |    32 | `storyboard.list` · `storyboard.get` · `storyboard.set` · `storyboard.move` · `run` · `capability.list` · `operation.execute` · `operation.validate` · `operation.estimate` · `job.submit` · +22 more                   |
-| **Advanced** |    33 | `generate.motion` · `generate.video-cancel` · `generate.video-extend` · `edit.fade` · `edit.translate-srt` · `edit.motion-overlay` · `edit.grade` · `edit.text-overlay` · `edit.speed-ramp` · `edit.image` · +23 more   |
-| **Legacy**   |     0 | -                                                                                                                                                                                                                       |
-| **Internal** |     2 | `scene.install-skill` · `scene.compose-prompts`                                                                                                                                                                         |
+| Surface      | Count | Examples                                                                                                                                                                                                                 |
+| ------------ | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Public**   |    41 | `generate.image` · `generate.video` · `generate.model` · `generate.narration` · `generate.sound-effect` · `generate.music` · `generate.thumbnail` · `edit.silence-cut` · `edit.caption` · `edit.noise-reduce` · +31 more |
+| **Agent**    |    32 | `storyboard.list` · `storyboard.get` · `storyboard.set` · `storyboard.move` · `run` · `capability.list` · `operation.execute` · `operation.validate` · `operation.estimate` · `job.submit` · +22 more                    |
+| **Advanced** |    33 | `generate.motion` · `generate.video-cancel` · `generate.video-extend` · `edit.fade` · `edit.translate-srt` · `edit.motion-overlay` · `edit.grade` · `edit.text-overlay` · `edit.speed-ramp` · `edit.image` · +23 more    |
+| **Legacy**   |     0 | -                                                                                                                                                                                                                        |
+| **Internal** |     2 | `scene.install-skill` · `scene.compose-prompts`                                                                                                                                                                          |
 
 ## Cost tiers
 
@@ -135,7 +135,7 @@ listed in their command sections for compatibility.
 | ------------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
 | **Free**      |    69 | `audio.duck` · `design.validate` · `detect.beats` · `detect.scenes` · `detect.silence` · `doctor` · `edit.model` · `edit.noise-reduce` · +61 more                  | local, no API call                              |
 | **Low**       |    19 | `audio.transcribe` · `edit.caption` · `edit.jump-cut` · `edit.silence-cut` · `generate.music` · `generate.narration` · `generate.sound-effect` · `init` · +11 more | about $0.01-$0.50 per call                      |
-| **High**      |    13 | `audio.dub` · `edit.reframe` · `generate.image` · `generate.thumbnail` · `remix.auto-shorts` · `remix.highlights` · `job.approve` · `job.retry` · +5 more          | about $0.01-$2 per call                         |
+| **High**      |    14 | `audio.dub` · `edit.reframe` · `generate.image` · `generate.model` · `generate.thumbnail` · `remix.auto-shorts` · `remix.highlights` · `job.approve` · +6 more     | about $0.01-$2 per call                         |
 | **Very High** |     6 | `build` · `generate.video` · `run` · `generate.video-extend` · `take.edit` · `take.extend`                                                                         | about $0.50-$5 per clip, more for a whole build |
 
 > **Tip:** Run `<paid command> --dry-run --json` first - the response
@@ -531,6 +531,25 @@ Cost tier: `high`
 - `count` _(number)_ _(default: `1`)_ - Number of images to generate
 - `model` _(string)_ - Model. OpenAI: 2.5 (default), flare, 2. Gemini: flash (default), lite, pro. Grok: pro
 - `dryRun` _(boolean)_ - Preview parameters without executing
+
+#### `vibe generate model`
+
+Generate a 3D model (GLB) from an image, on fal.ai
+
+Product surface: `public`
+Note: 3D model (GLB) from an image.
+
+Cost tier: `high`
+
+**Parameters:**
+
+- `image` _(string)_ **required** - Image of one object or character (PNG, JPEG, WebP, or a URL)
+- `output` _(string)_ - Output file path (default: model.glb)
+- `model` _(string)_ - Model: trellis $0.02 (default), tripo $0.4, meshy $1.2
+- `rig` _(boolean)_ - Add a humanoid skeleton with walking and running clips (meshy, +$0.2)
+- `noWait` _(boolean)_ - Submit the job and return; collect it with vibe status job
+- `apiKey` _(string)_ - fal.ai API key (or set FAL_API_KEY env)
+- `dryRun` _(boolean)_ - Check the request and show its price without running it
 
 #### `vibe generate motion`
 
@@ -1660,7 +1679,7 @@ Cost tier: `free`
 
 - `project` _(string)_ - Read this project's takes instead of the one around the current directory
 - `global` _(boolean)_ - Read the global ledger: every take on this machine, in any project
-- `kind` _(string)_ _(video \| image \| audio)_ - Only this kind: video, image, audio
+- `kind` _(string)_ _(video \| image \| audio \| model)_ - Only this kind: video, image, audio, model
 - `beat` _(string)_ - Only takes a build made for this storyboard beat
 - `since` _(string)_ - Only takes made on or after this date (e.g. 2026-11-01)
 - `limit` _(number)_ - Most takes to show (default 50)
@@ -1677,7 +1696,7 @@ Cost tier: `free`
 
 - `project` _(string)_ - Total this project's takes instead of the one around the current directory
 - `global` _(boolean)_ - Total the global ledger: every take on this machine, in any project
-- `kind` _(string)_ _(video \| image \| audio)_ - Only this kind: video, image, audio
+- `kind` _(string)_ _(video \| image \| audio \| model)_ - Only this kind: video, image, audio, model
 - `beat` _(string)_ - Only takes a build made for this storyboard beat
 - `since` _(string)_ - Only takes made on or after this date (e.g. 2026-11-01)
 

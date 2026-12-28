@@ -1,16 +1,18 @@
 import { TERMINAL_STATUSES, type VideoGenerator, type VideoJob, type VideoJobState } from "./contract.js";
 import { ProviderError } from "../shared/errors.js";
 
-export interface WaitForVideoOptions {
+export interface WaitForJobOptions<State> {
   /** Give up after this long. Default 10 minutes. */
   timeoutMs?: number;
   /** Delay between polls. Default 5 s. */
   intervalMs?: number;
   /** Called after every poll. */
-  onProgress?: (state: VideoJobState) => void;
+  onProgress?: (state: State) => void;
   /** Stop waiting (the job keeps running at the provider). */
   signal?: AbortSignal;
 }
+
+export type WaitForVideoOptions = WaitForJobOptions<VideoJobState>;
 
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -31,11 +33,11 @@ const sleep = (ms: number, signal?: AbortSignal) =>
  * anything else is thrown. Running out of time throws `timeout`, and the
  * job may still finish at the provider, so callers keep the handle.
  */
-export async function waitForVideoJob(
-  generator: VideoGenerator,
+export async function waitForJob<State extends Pick<VideoJobState, "status">>(
   job: VideoJob,
-  options: WaitForVideoOptions = {}
-): Promise<VideoJobState> {
+  read: () => Promise<State>,
+  options: WaitForJobOptions<State> = {}
+): Promise<State> {
   const timeoutMs = options.timeoutMs ?? 10 * 60_000;
   const intervalMs = options.intervalMs ?? 5000;
   const deadline = Date.now() + timeoutMs;
@@ -43,7 +45,7 @@ export async function waitForVideoJob(
   for (;;) {
     options.signal?.throwIfAborted();
     try {
-      const state = await generator.getVideoJob(job);
+      const state = await read();
       options.onProgress?.(state);
       if (TERMINAL_STATUSES.has(state.status)) return state;
     } catch (error) {
@@ -58,4 +60,8 @@ export async function waitForVideoJob(
     }
     await sleep(intervalMs, options.signal);
   }
+}
+
+export function waitForVideoJob(generator: VideoGenerator, job: VideoJob, options: WaitForVideoOptions = {}): Promise<VideoJobState> {
+  return waitForJob(job, () => generator.getVideoJob(job), options);
 }

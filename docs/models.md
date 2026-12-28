@@ -77,6 +77,14 @@ Prices are list prices. Commands report `costUsd` as metered usage (tokens, char
 | runway | **Runway Gen-4.5** (default) | `gen4.5` |  | GA | $0.12 / second | 2-10 s, no audio |
 | runway | Runway Gen-4 Turbo | `gen4_turbo` |  | GA | $0.05 / second | Image-to-video only, no audio |
 
+### 3D models
+
+| Provider | Model | ID | Aliases | Status | Price | Notes |
+|---|---|---|---|---|---|---|
+| fal | **TRELLIS** (default) | `fal-ai/trellis` | `trellis` | GA | $0.02 / generation | Quick, cheap draft from one image |
+| fal | Tripo H3.5 | `tripo3d/h3.5/image-to-3d` | `tripo` | GA | $0.4 / generation (standard textures) | Detailed geometry, PBR textures |
+| fal | Meshy 7.5 | `meshy/v7.5/image-to-3d` | `meshy` | GA | $1.2 / generation (2K textures; `--rig` +$0.2) | Textured; `--rig` adds a humanoid skeleton with walking and running clips |
+
 ### Speech
 
 | Provider | Model | ID | Aliases | Status | Price | Notes |
@@ -122,6 +130,7 @@ Prices are list prices. Commands report `costUsd` as metered usage (tokens, char
 | `vibe generate video -p grok` | `--grok-model` | `1.5` (default), `lite`, `classic` |
 | `vibe generate video -p kling` | `--kling-model` | `v3` (default), `4.0`, `3.0-turbo`, `v2.6`, `v2.5-turbo` |
 | `vibe generate video -p runway` | `--runway-model` | `gen4.5` (default), `gen4_turbo` |
+| `vibe generate model` | `-m` | `trellis` (default), `tripo`, `meshy` |
 
 <!-- END GENERATED: model catalog -->
 
@@ -136,7 +145,7 @@ Prices are list prices. Commands report `costUsd` as metered usage (tokens, char
 | Anthropic | `ANTHROPIC_API_KEY` | Claude text: storyboard drafts and revisions, motion, translation |
 | Google | `GOOGLE_API_KEY` | Gemini text, Nano Banana images, Omni video, Gemini TTS |
 | xAI | `XAI_API_KEY` | Grok video and images |
-| fal.ai | `FAL_API_KEY` (or `FAL_KEY`) | Seedance video |
+| fal.ai | `FAL_API_KEY` (or `FAL_KEY`) | Seedance video, 3D models |
 | Runway | `RUNWAY_API_SECRET` | Runway video |
 | Kling | `KLING_API_KEY` | Kling video; 4.0 and 3.0 Turbo need a single API key, legacy `ACCESS:SECRET` pairs run v3 and v2.x only |
 | ElevenLabs | `ELEVENLABS_API_KEY` | TTS, music, sound effects, voice clone, Scribe transcription |

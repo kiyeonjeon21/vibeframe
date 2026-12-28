@@ -28,7 +28,7 @@ import { USER_CONFIG_DIR } from "../config/index.js";
 
 export const TAKE_SCHEMA_VERSION = "1";
 
-export type TakeKind = "video" | "image" | "audio";
+export type TakeKind = "video" | "image" | "audio" | "model";
 export type TakeOperation = "generate" | "edit" | "extend";
 export type TakeStatus = "completed" | "failed" | "submitted";
 export type TakeVia = "cli" | "mcp" | "http" | "pipeline" | "build";
