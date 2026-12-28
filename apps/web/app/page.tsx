@@ -5,7 +5,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Terminal, Github, ArrowRight, Film } from "lucide-react";
 import { ThemeToggle } from "../components/theme-toggle";
-import { FlagshipCard } from "../components/demo-showcase";
+import { AlleyCard, FlagshipCard } from "../components/demo-showcase";
 
 const REPO_URL = "https://github.com/kiyeonjeon21/vibeframe";
 /** The value cards deep-link into these headings, so an anchor change has to be matched in the docs. */
@@ -129,9 +129,10 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Demo: the one finished artifact on the site */}
+      {/* Demo: what it can look like, then what it cost, on screen */}
       <section id="demo" className="pb-20 px-4 relative">
-        <div className="mx-auto max-w-4xl">
+        <div className="mx-auto grid max-w-4xl gap-6">
+          <AlleyCard />
           <FlagshipCard />
         </div>
       </section>
