@@ -162,18 +162,17 @@ exports[`CLI --describe schemas (drift detection) > vibe audio dub --describe 1`
       },
       "tts": {
         "default": "auto",
-        "description": "TTS provider: auto (default), elevenlabs, gemini, openai, kokoro",
+        "description": "TTS provider: auto (default), elevenlabs, gemini, kokoro",
         "enum": [
           "auto",
           "elevenlabs",
           "gemini",
-          "openai",
           "kokoro",
         ],
         "type": "string",
       },
       "voice": {
-        "description": "Voice for the TTS provider (ElevenLabs name/ID, Gemini voice, OpenAI voice, Kokoro voice)",
+        "description": "Voice for the TTS provider (ElevenLabs name/ID, Gemini voice, Kokoro voice)",
         "type": "string",
       },
     },
@@ -468,7 +467,7 @@ exports[`CLI --describe schemas (drift detection) > vibe build --describe 1`] = 
         "type": "string",
       },
       "tts": {
-        "description": "TTS provider: auto|elevenlabs|gemini|openai|kokoro",
+        "description": "TTS provider: auto|elevenlabs|gemini|kokoro",
         "type": "string",
       },
       "videoConcurrency": {
@@ -1904,7 +1903,7 @@ exports[`CLI --describe schemas (drift detection) > vibe generate music --descri
 exports[`CLI --describe schemas (drift detection) > vibe generate narration --describe 1`] = `
 {
   "cost": "low",
-  "description": "Generate narration from text (ElevenLabs, Gemini, OpenAI, or local Kokoro)",
+  "description": "Generate narration from text (ElevenLabs, Gemini, or local Kokoro)",
   "name": "generate.narration",
   "note": "Product-facing TTS command.",
   "parameters": {
@@ -1918,7 +1917,7 @@ exports[`CLI --describe schemas (drift detection) > vibe generate narration --de
         "type": "boolean",
       },
       "model": {
-        "description": "Model: ElevenLabs v3 (default), multilingual, flash; Gemini flash (default), lite; OpenAI gpt-4o-mini-tts, tts-1",
+        "description": "Model: ElevenLabs v3 (default), multilingual, flash; Gemini flash (default), lite",
         "type": "string",
       },
       "output": {
@@ -1927,7 +1926,7 @@ exports[`CLI --describe schemas (drift detection) > vibe generate narration --de
       },
       "provider": {
         "default": "auto",
-        "description": "auto (default: the first of ElevenLabs, Gemini, OpenAI with a key, else local Kokoro), elevenlabs, gemini, openai, kokoro",
+        "description": "auto (default: the first of ElevenLabs, Gemini with a key, else local Kokoro), elevenlabs, gemini, kokoro",
         "type": "string",
       },
       "speed": {
@@ -1939,7 +1938,7 @@ exports[`CLI --describe schemas (drift detection) > vibe generate narration --de
         "type": "string",
       },
       "voice": {
-        "description": "Voice: ElevenLabs name or ID (default Rachel), Gemini voice (default Kore), OpenAI voice (default marin), Kokoro voice (default af_heart)",
+        "description": "Voice: ElevenLabs name or ID (default Rachel), Gemini voice (default Kore), Kokoro voice (default af_heart)",
         "type": "string",
       },
     },
@@ -3263,7 +3262,7 @@ exports[`CLI --describe schemas (drift detection) > vibe plan --describe 1`] = `
         "type": "string",
       },
       "tts": {
-        "description": "TTS provider: auto|elevenlabs|gemini|openai|kokoro",
+        "description": "TTS provider: auto|elevenlabs|gemini|kokoro",
         "type": "string",
       },
       "videoModel": {
@@ -4028,12 +4027,11 @@ exports[`CLI --describe schemas (drift detection) > vibe scene add --describe 1`
       },
       "tts": {
         "default": "auto",
-        "description": "TTS provider: auto, elevenlabs, gemini, openai, kokoro (default auto - ElevenLabs key > Google key > OpenAI key > Kokoro local)",
+        "description": "TTS provider: auto, elevenlabs, gemini, kokoro (default auto - ElevenLabs key > Google key > Kokoro local)",
         "enum": [
           "auto",
           "elevenlabs",
           "gemini",
-          "openai",
           "kokoro",
         ],
         "type": "string",
@@ -4043,7 +4041,7 @@ exports[`CLI --describe schemas (drift detection) > vibe scene add --describe 1`
         "type": "string",
       },
       "voice": {
-        "description": "Voice id (ElevenLabs name/id, Gemini voice like Kore, OpenAI voice like marin, or Kokoro id like af_heart)",
+        "description": "Voice id (ElevenLabs name/id, Gemini voice like Kore, or Kokoro id like af_heart)",
         "type": "string",
       },
     },

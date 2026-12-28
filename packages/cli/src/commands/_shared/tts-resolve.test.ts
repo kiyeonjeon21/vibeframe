@@ -31,10 +31,10 @@ const { createSpeechGenerator, synthesize, getConfiguredApiKey, getApiKey } = mo
 
 import { ApiKeyError } from "../../utils/api-key-error.js";
 import {
-  parseTtsProviderName,
   resolveTtsProvider,
   TtsKeyMissingError,
 } from "./tts-resolve.js";
+import { parseTtsProviderName } from "./tts-providers.js";
 
 describe("parseTtsProviderName", () => {
   it("defaults to auto when undefined or empty", () => {
@@ -42,18 +42,24 @@ describe("parseTtsProviderName", () => {
     expect(parseTtsProviderName("")).toBe("auto");
   });
 
-  it("accepts the five valid values", () => {
+  it("accepts the four valid values, in any case", () => {
     expect(parseTtsProviderName("auto")).toBe("auto");
     expect(parseTtsProviderName("elevenlabs")).toBe("elevenlabs");
     expect(parseTtsProviderName("gemini")).toBe("gemini");
-    expect(parseTtsProviderName("openai")).toBe("openai");
     expect(parseTtsProviderName("kokoro")).toBe("kokoro");
+    expect(parseTtsProviderName("KOKORO")).toBe("kokoro");
   });
 
   it("throws for unknown providers", () => {
-    expect(() => parseTtsProviderName("azure")).toThrow(/Invalid --tts/);
-    expect(() => parseTtsProviderName("KOKORO")).toThrow(/Invalid --tts/);
-    expect(() => parseTtsProviderName("azure")).toThrow("Valid: auto, elevenlabs, gemini, openai, kokoro.");
+    expect(() => parseTtsProviderName("azure")).toThrow(
+      'Unknown narration provider "azure". Available: auto, elevenlabs, gemini, kokoro.',
+    );
+  });
+
+  it("says why openai is refused and what to use instead", () => {
+    expect(() => parseTtsProviderName("openai")).toThrow(
+      /shut down on 2027-01-06; use gemini \(GOOGLE_API_KEY\), elevenlabs \(ELEVENLABS_API_KEY\), or kokoro/,
+    );
   });
 });
 
@@ -98,7 +104,7 @@ describe("resolveTtsProvider", () => {
       expect(createSpeechGenerator).toHaveBeenCalledWith("gemini", "AIza-test");
     });
 
-    it("tries ElevenLabs, Gemini, then OpenAI before falling back to Kokoro", async () => {
+    it("tries ElevenLabs, then Gemini before falling back to Kokoro", async () => {
       getConfiguredApiKey.mockResolvedValue(undefined);
 
       await resolveTtsProvider("auto");
@@ -106,44 +112,18 @@ describe("resolveTtsProvider", () => {
       expect(getConfiguredApiKey.mock.calls.map(([envVar]) => envVar)).toEqual([
         "ELEVENLABS_API_KEY",
         "GOOGLE_API_KEY",
-        "OPENAI_API_KEY",
       ]);
     });
 
-    it("prefers Gemini over OpenAI when both keys are set", async () => {
-      getConfiguredApiKey.mockImplementation(async (envVar: unknown) =>
-        envVar === "ELEVENLABS_API_KEY" ? undefined : "key",
-      );
-      getApiKey.mockResolvedValue("key");
-
-      const r = await resolveTtsProvider("auto");
-
-      expect(r.provider).toBe("gemini");
-    });
-
-    it("picks OpenAI when only OPENAI_API_KEY is set", async () => {
+    it("picks local Kokoro when only OPENAI_API_KEY is set", async () => {
       getConfiguredApiKey.mockImplementation(async (envVar: unknown) =>
         envVar === "OPENAI_API_KEY" ? "sk-openai" : undefined,
       );
-      getApiKey.mockResolvedValue("sk-openai");
 
       const r = await resolveTtsProvider("auto");
 
-      expect(r.provider).toBe("openai");
-      expect(r.audioExtension).toBe("mp3");
-      expect(getConfiguredApiKey).toHaveBeenCalledWith("ELEVENLABS_API_KEY");
-      expect(getConfiguredApiKey).toHaveBeenCalledWith("OPENAI_API_KEY");
-      expect(createSpeechGenerator).toHaveBeenCalledWith("openai", "sk-openai");
-    });
-
-    it("prefers ElevenLabs over OpenAI when both keys are set", async () => {
-      getConfiguredApiKey.mockResolvedValue("sk-both");
-      getApiKey.mockResolvedValue("sk-both");
-
-      const r = await resolveTtsProvider("auto");
-
-      expect(r.provider).toBe("elevenlabs");
-      expect(createSpeechGenerator).not.toHaveBeenCalledWith("openai", expect.anything());
+      expect(r.provider).toBe("kokoro");
+      expect(createSpeechGenerator).toHaveBeenCalledWith("kokoro", undefined);
     });
 
     it("falls back to Kokoro when no key is set", async () => {
@@ -163,28 +143,6 @@ describe("resolveTtsProvider", () => {
       const r = await resolveTtsProvider();
 
       expect(r.provider).toBe("kokoro");
-    });
-  });
-
-  describe("explicit openai", () => {
-    it("uses OpenAI when key is present", async () => {
-      getApiKey.mockResolvedValue("sk-real");
-
-      const r = await resolveTtsProvider("openai");
-
-      expect(r.provider).toBe("openai");
-      expect(r.audioExtension).toBe("mp3");
-      expect(createSpeechGenerator).toHaveBeenCalledWith("openai", "sk-real");
-      expect(getConfiguredApiKey).not.toHaveBeenCalled();
-    });
-
-    it("throws TtsKeyMissingError when key is absent", async () => {
-      getApiKey.mockResolvedValue(undefined);
-
-      await expect(resolveTtsProvider("openai")).rejects.toBeInstanceOf(
-        TtsKeyMissingError,
-      );
-      expect(createSpeechGenerator).not.toHaveBeenCalled();
     });
   });
 
@@ -246,7 +204,6 @@ describe("resolveTtsProvider", () => {
     it.each([
       ["elevenlabs", "rachel", 1.1],
       ["gemini", "Kore", 0.9],
-      ["openai", "marin", 1.05],
     ] as const)("forwards voice + speed to %s through the speech contract", async (provider, voice, speed) => {
       getApiKey.mockResolvedValue("sk-test");
 
@@ -283,13 +240,6 @@ describe("TtsKeyMissingError", () => {
     expect(err.provider).toBe("elevenlabs");
   });
 
-  it("provides actionable openai message", () => {
-    const err = new TtsKeyMissingError("openai");
-    expect(err.message).toMatch(/OPENAI_API_KEY/);
-    expect(err.message).toMatch(/--tts kokoro/);
-    expect(err.provider).toBe("openai");
-  });
-
   it("is identifiable via instanceof", () => {
     const err = new TtsKeyMissingError("elevenlabs");
     expect(err).toBeInstanceOf(TtsKeyMissingError);
@@ -298,9 +248,9 @@ describe("TtsKeyMissingError", () => {
   });
 
   it("is an ApiKeyError, so commands report it as API_KEY_MISSING", () => {
-    const err = new TtsKeyMissingError("openai");
+    const err = new TtsKeyMissingError("gemini");
     expect(err).toBeInstanceOf(ApiKeyError);
-    expect(err.envVar).toBe("OPENAI_API_KEY");
-    expect(err.toStructured()).toMatchObject({ code: "API_KEY_MISSING", exitCode: 4, error: "OpenAI API key required." });
+    expect(err.envVar).toBe("GOOGLE_API_KEY");
+    expect(err.toStructured()).toMatchObject({ code: "API_KEY_MISSING", exitCode: 4, error: "Google API key required." });
   });
 });

@@ -24,11 +24,8 @@ import { existsSync } from "node:fs";
 import chalk from "chalk";
 import ora from "ora";
 import { createImageGenerator } from "@vibeframe/ai-providers";
-import {
-  resolveTtsProvider,
-  parseTtsProviderName,
-  type TtsProviderName,
-} from "./_shared/tts-resolve.js";
+import { resolveTtsProvider } from "./_shared/tts-resolve.js";
+import { parseTtsProviderName, type TtsProviderName } from "./_shared/tts-providers.js";
 import { aspectToDims, type VibeProjectConfig } from "./_shared/scene-project.js";
 import { readProjectConfig } from "./_shared/project-config.js";
 import { applyTiers } from "./_shared/cost-tier.js";
@@ -480,10 +477,10 @@ sceneCommand
   .option("--image-provider <name>", "Image provider: gemini, openai, grok", "gemini")
   .option(
     "--tts <provider>",
-    "TTS provider: auto, elevenlabs, gemini, openai, kokoro (default auto - ElevenLabs key > Google key > OpenAI key > Kokoro local)",
+    "TTS provider: auto, elevenlabs, gemini, kokoro (default auto - ElevenLabs key > Google key > Kokoro local)",
     "auto"
   )
-  .option("--voice <id>", "Voice id (ElevenLabs name/id, Gemini voice like Kore, OpenAI voice like marin, or Kokoro id like af_heart)")
+  .option("--voice <id>", "Voice id (ElevenLabs name/id, Gemini voice like Kore, or Kokoro id like af_heart)")
   .option(
     "--no-audio",
     "Skip TTS even when --narration is provided (useful for tests/agent dry runs)"
@@ -715,9 +712,9 @@ export interface SceneAddOptions {
   syncStoryboard?: boolean;
   /** "gemini" | "openai". */
   imageProvider?: string;
-  /** TTS provider preference. Defaults to `"auto"` (the first of ElevenLabs, Gemini, OpenAI with a key, else Kokoro). */
+  /** TTS provider preference. Defaults to `"auto"` (the first of ElevenLabs, Gemini with a key, else Kokoro). */
   tts?: TtsProviderName;
-  /** Voice id (ElevenLabs name/id, Gemini or OpenAI voice name, or Kokoro id like `af_heart`). */
+  /** Voice id (ElevenLabs name/id, Gemini voice name, or Kokoro id like `af_heart`). */
   voice?: string;
   /** When true, skip TTS even if narration is provided. */
   skipAudio?: boolean;
@@ -927,9 +924,7 @@ export async function executeSceneAdd(opts: SceneAddOptions): Promise<SceneAddRe
         ? "Generating narration with Kokoro (local — first run downloads a ~90MB model)..."
         : resolution.provider === "gemini"
           ? "Generating narration with Gemini TTS..."
-          : resolution.provider === "openai"
-            ? "Generating narration with OpenAI (gpt-4o-mini-tts)..."
-            : "Generating narration with ElevenLabs..."
+          : "Generating narration with ElevenLabs..."
     );
     const tts = await resolution.call(narrationText, {
       voice: opts.voice,

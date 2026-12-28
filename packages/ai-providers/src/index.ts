@@ -111,8 +111,6 @@ export {
   openaiImageProvider,
 } from "./openai-image/index.js";
 export type { ImageOptions, GPTImageModel } from "./openai-image/index.js";
-export { OpenAiTtsProvider, openaiTtsProvider, OPENAI_TTS_VOICES } from "./openai-tts/index.js";
-export type { OpenAiTtsModel, OpenAiTtsVoice } from "./openai-tts/index.js";
 export { RunwayProvider, runwayProvider } from "./runway/index.js";
 export { KlingProvider, klingProvider, klingDuration, resolveKlingModel } from "./kling/index.js";
 export type { KlingModel } from "./kling/index.js";

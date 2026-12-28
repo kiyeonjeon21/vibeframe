@@ -8,8 +8,7 @@
  *
  * The `auto` order is `SPEECH_GENERATOR_PROVIDERS` from
  * `@vibeframe/ai-providers`: ElevenLabs (a dedicated TTS key signals
- * intent), Gemini (`GOOGLE_API_KEY`), OpenAI (gpt-4o-mini-tts, which shuts
- * down on 2027-01-06), then local Kokoro.
+ * intent), Gemini (`GOOGLE_API_KEY`), then local Kokoro.
  */
 
 import { SPEECH_GENERATOR_PROVIDERS, type SpeechGeneratorProvider } from "@vibeframe/ai-providers";
@@ -34,12 +33,33 @@ export interface TtsProviderKey {
 export const TTS_PROVIDER_KEYS: Record<Exclude<ResolvedTtsProvider, "kokoro">, TtsProviderKey> = {
   elevenlabs: { envVar: "ELEVENLABS_API_KEY", configKey: "elevenlabs", label: "ElevenLabs" },
   gemini: { envVar: "GOOGLE_API_KEY", configKey: "google", label: "Google" },
-  openai: { envVar: "OPENAI_API_KEY", configKey: "openai", label: "OpenAI" },
 };
 
-/** `value` as a `--tts` name, or undefined when it is not one. */
+/** `value` as a `--tts` name (any case), or undefined when it is not one. */
 export function asTtsProviderName(value: string): TtsProviderName | undefined {
-  return (TTS_PROVIDER_NAMES as readonly string[]).includes(value) ? (value as TtsProviderName) : undefined;
+  const name = value.trim().toLowerCase();
+  return (TTS_PROVIDER_NAMES as readonly string[]).includes(name) ? (name as TtsProviderName) : undefined;
+}
+
+/** Why a provider name that used to work no longer does, and what replaces it. */
+const RETIRED_TTS_PROVIDERS: Readonly<Record<string, string>> = {
+  openai:
+    "OpenAI's text-to-speech models shut down on 2027-01-06; use gemini (GOOGLE_API_KEY), " +
+    "elevenlabs (ELEVENLABS_API_KEY), or kokoro (free, local). The voice will differ.",
+};
+
+/** The one wording for a narration provider name VibeFrame cannot use, wherever it was written. */
+export function unknownTtsProviderMessage(value: string): string {
+  const retired = RETIRED_TTS_PROVIDERS[value.trim().toLowerCase()];
+  return `Unknown narration provider "${value}". Available: ${TTS_PROVIDER_NAMES.join(", ")}.${retired ? ` ${retired}` : ""}`;
+}
+
+/** Validate a free-form narration provider name; unset means `auto`. */
+export function parseTtsProviderName(value: string | undefined): TtsProviderName {
+  if (!value) return "auto";
+  const name = asTtsProviderName(value);
+  if (name) return name;
+  throw new Error(unknownTtsProviderMessage(value));
 }
 
 /**

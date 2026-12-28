@@ -14,7 +14,7 @@ import {
 import { executeStoryboardRevision } from "../../commands/_shared/storyboard-revise.js";
 import { createBuildPlan } from "../../commands/_shared/build-plan.js";
 import { BUILD_VIDEO_PROVIDERS } from "../../commands/_shared/build-video-providers.js";
-import { TTS_PROVIDER_NAMES } from "../../commands/_shared/tts-providers.js";
+import { ttsProviderSchema } from "../_shared/tts-schema.js";
 import { BEAT_SELECTION_HELP } from "../../commands/_shared/beat-selection.js";
 import { FORCEABLE_ASSETS } from "../../commands/_shared/build-force.js";
 
@@ -275,8 +275,7 @@ export const planTool = defineTool({
       .describe("Don't include backdrop image generation in the plan."),
     skipVideo: z.boolean().optional().describe("Don't include video generation in the plan."),
     skipMusic: z.boolean().optional().describe("Don't include music generation in the plan."),
-    ttsProvider: z
-      .enum(TTS_PROVIDER_NAMES)
+    ttsProvider: ttsProviderSchema
       .optional()
       .describe("TTS provider override."),
     voice: z.string().optional().describe("Voice id."),

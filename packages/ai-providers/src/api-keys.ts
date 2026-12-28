@@ -25,9 +25,9 @@ defineApiKey({
   label: "OpenAI",
   showInSetup: true,
   setupDescription:
-    "gpt-image-2.5 image gen ($), gpt-4o-mini-tts narration, Whisper transcribe",
+    "gpt-image-2.5 image gen ($), Whisper transcribe",
   envExampleComment:
-    "OpenAI API Key (Whisper transcription, gpt-4o-mini-tts narration, gpt-image-2.5 text-to-image)",
+    "OpenAI API Key (Whisper transcription, gpt-image-2.5 text-to-image)",
   envExampleUrl: "https://platform.openai.com/api-keys",
   keyFormat: { prefix: /^sk-/, example: "sk-..." },
 });

@@ -101,9 +101,6 @@ Prices are list prices. Commands report `costUsd` as metered usage (tokens, char
 | elevenlabs | ElevenLabs Flash v2.5 | `eleven_flash_v2_5` | `flash` | GA | $0.04 / 1K characters | 40,000 characters; lowest latency |
 | gemini | **Gemini 3.8 Flash TTS** (default) | `gemini-3.8-flash-tts` | `flash` | GA | $0.0135 / minute (audio out; until 2026-12-31, then $0.027 / minute) | WAV; 30 prebuilt voices, style directions; 130+ languages |
 | gemini | Gemini 3.8 Flash-Lite TTS | `gemini-3.8-flash-lite-tts` | `lite`, `flash-lite` | GA | $0.009 / minute (audio out; until 2026-12-31, then $0.018 / minute) | Cheaper and faster; 100+ languages |
-| openai | **GPT-4o mini TTS** (default) | `gpt-4o-mini-tts` |  | Deprecated, shuts down 2027-01-06; use `--tts gemini`, `elevenlabs`, or `kokoro` |  |  |
-| openai | TTS-1 | `tts-1` |  | Deprecated, shuts down 2027-01-06; use `--tts gemini`, `elevenlabs`, or `kokoro` | $0.015 / 1K characters |  |
-| openai | TTS-1 HD | `tts-1-hd` |  | Deprecated, shuts down 2027-01-06; use `--tts gemini`, `elevenlabs`, or `kokoro` | $0.03 / 1K characters |  |
 | kokoro | **Kokoro 82M** (default) | `onnx-community/Kokoro-82M-v1.0-ONNX` | `kokoro` | GA | $0 / 1K characters | Runs locally; ~90 MB download on first use |
 
 ### Music
@@ -148,7 +145,7 @@ Prices are list prices. Commands report `costUsd` as metered usage (tokens, char
 
 | Provider | Key | Used for |
 |---|---|---|
-| OpenAI | `OPENAI_API_KEY` | GPT Image, text, Whisper transcription, OpenAI TTS |
+| OpenAI | `OPENAI_API_KEY` | GPT Image, text, Whisper transcription |
 | Anthropic | `ANTHROPIC_API_KEY` | Claude text: storyboard drafts and revisions, motion, translation |
 | Google | `GOOGLE_API_KEY` | Gemini text, Nano Banana images, Omni video, Gemini TTS |
 | xAI | `XAI_API_KEY` | Grok video and images |
@@ -192,11 +189,12 @@ What the catalog cannot say: how each provider takes its inputs and where it ref
 
 ### Audio
 
-- `--tts auto` tries ElevenLabs, then Gemini, then OpenAI, then Kokoro, by which keys are set.
+- `--tts auto` tries ElevenLabs, then Gemini, then Kokoro, by which keys are set.
 - Gemini TTS returns WAV with 30 prebuilt voices (default Kore); long narration is made in sentence chunks, as with Kokoro.
 - Kokoro runs locally (Apache 2.0), downloads about 90 MB on first use, speaks English only, and ships inside the Claude Desktop extension.
 - `--stt auto` uses ElevenLabs Scribe when its key is set, else OpenAI Whisper; both return word timestamps.
-- OpenAI TTS shuts down on 2027-01-06 and Whisper on 2027-02-26 (the catalog's Status column says what replaces them).
+- OpenAI has no narration voice here: its text-to-speech models shut down on 2027-01-06, so `--tts openai` is refused with the alternatives.
+- Whisper shuts down on 2027-02-26 (the catalog's Status column says what replaces it).
 
 ### Text
 

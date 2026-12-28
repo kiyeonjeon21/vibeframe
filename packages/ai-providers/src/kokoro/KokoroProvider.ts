@@ -16,6 +16,25 @@ import { resolveCatalogModel } from "../video/models.js";
  */
 export const KOKORO_DEFAULT_VOICE = "af_heart";
 
+/** The voices kokoro-js ships; a test compares this list with the installed package. */
+export const KOKORO_VOICES = [
+  "af_heart", "af_alloy", "af_aoede", "af_bella", "af_jessica", "af_kore", "af_nicole",
+  "af_nova", "af_river", "af_sarah", "af_sky", "am_adam", "am_echo", "am_eric",
+  "am_fenrir", "am_liam", "am_michael", "am_onyx", "am_puck", "am_santa", "bf_emma",
+  "bf_isabella", "bm_george", "bm_lewis", "bf_alice", "bf_lily", "bm_daniel", "bm_fable",
+] as const;
+
+/** The voice to speak with. An unknown name is refused before the model is downloaded or loaded. */
+function resolveKokoroVoice(voice: string = KOKORO_DEFAULT_VOICE): string {
+  const known = KOKORO_VOICES.find((name) => name === voice.trim().toLowerCase());
+  if (known) return known;
+  throw new ProviderError({
+    kind: "invalid-request",
+    provider: "kokoro",
+    message: `Unknown Kokoro voice "${voice}". Available voices: ${KOKORO_VOICES.join(", ")}.`,
+  });
+}
+
 /**
  * Default model id on the Hugging Face Hub. Pinned to the ONNX community
  * mirror so the model can be loaded via `@huggingface/transformers` without
@@ -272,8 +291,8 @@ export function mapKokoroImportError(err: unknown): Error {
     return new Error(
       "Local Kokoro TTS is unavailable: kokoro-js could not be loaded from the npm " +
         "install, the workspace node_modules, or the bundled extension runtime. " +
-        "Set OPENAI_API_KEY or ELEVENLABS_API_KEY to use a cloud voice instead " +
-        "(ttsProvider: openai / elevenlabs), or install the engine locally with " +
+        "Set GOOGLE_API_KEY or ELEVENLABS_API_KEY to use a cloud voice instead " +
+        "(ttsProvider: gemini / elevenlabs), or install the engine locally with " +
         "`npm i kokoro-js` in your workspace folder."
     );
   }
@@ -324,7 +343,7 @@ function normaliseEvent(raw: unknown): KokoroLoadEvent {
  * Subsequent calls reuse a module-scope singleton and add only ~1-2s of
  * inference per scene (longer on the WASM backend).
  *
- * Implements the same `SpeechGenerator` contract as ElevenLabs and OpenAI TTS,
+ * Implements the same `SpeechGenerator` contract as ElevenLabs and Gemini TTS,
  * so callers pick a provider without per-callsite branches.
  */
 export class KokoroProvider implements AIProvider, SpeechGenerator {
@@ -353,9 +372,10 @@ export class KokoroProvider implements AIProvider, SpeechGenerator {
       throw new ProviderError({ kind: "invalid-request", provider: this.speechProvider, message: "Empty text" });
     }
     const modelId = resolveCatalogModel(this.speechProvider, "speech", request.model).id;
+    const voice = resolveKokoroVoice(request.voice);
     try {
       const model = await loadModel(options.onProgress);
-      const voiceOptions = { voice: request.voice ?? KOKORO_DEFAULT_VOICE, speed: request.speed ?? 1 };
+      const voiceOptions = { voice, speed: request.speed ?? 1 };
       const chunks = splitForKokoro(text);
       let buffer: Buffer;
       if (chunks.length === 1) {

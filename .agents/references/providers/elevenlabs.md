@@ -95,7 +95,7 @@ Pricing is the pay-as-you-go API page; subscription plans convert to credits dif
   - L378-405 `generateSoundEffect`: no `model_id`, L397-399 clamps `duration_seconds` to 0.5-22.
   - L438-472 `generateMusic`: L452 hardcodes `model_id: "music_v1"`, L456-458 clamps to 3-600 s.
   - L506-522 `isolateVocals` (`/audio-isolation`); L558-605 `cloneVoice` (`/voices/add`); L638 `deleteVoice`.
-- `packages/cli/src/commands/_shared/tts-resolve.ts` L82-93 auto order ElevenLabs, then OpenAI, then Kokoro; L101-113 passes `voiceId` and `speed`, never a model.
+- `packages/cli/src/commands/_shared/tts-resolve.ts` L82-93 auto order ElevenLabs, then Gemini, then Kokoro; L101-113 passes `voiceId` and `speed`, never a model.
 - `packages/cli/src/commands/generate/speech.ts` L41-45 default voice `21m00Tcm4TlvDq8ikWAM`.
 - `packages/cli/src/commands/generate/music.ts` L57-73 and L199-205: ElevenLabs is the default music provider, duration default 8 s.
 - `packages/cli/src/commands/generate/sound-effect.ts` L82 help text "0.5-22".

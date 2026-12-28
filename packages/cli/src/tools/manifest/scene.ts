@@ -30,7 +30,7 @@ import { getComposePrompts } from "../../commands/_shared/compose-prompts.js";
 import { executeSceneRepair } from "../../commands/_shared/scene-repair.js";
 import { executeSceneSubmit } from "../../commands/_shared/scene-submit.js";
 import { BUILD_VIDEO_PROVIDERS } from "../../commands/_shared/build-video-providers.js";
-import { TTS_PROVIDER_NAMES } from "../../commands/_shared/tts-providers.js";
+import { ttsProviderSchema } from "../_shared/tts-schema.js";
 import { BEAT_SELECTION_HELP } from "../../commands/_shared/beat-selection.js";
 import { FORCEABLE_ASSETS } from "../../commands/_shared/build-force.js";
 
@@ -593,11 +593,10 @@ const sceneBuildSchema = z.object({
     .boolean()
     .optional()
     .describe("Stop after compose — produces compositions/*.html but no final MP4."),
-  ttsProvider: z
-    .enum(TTS_PROVIDER_NAMES)
+  ttsProvider: ttsProviderSchema
     .optional()
     .describe(
-      "TTS provider override. Default 'auto' (elevenlabs key > google key (gemini) > openai key > local kokoro).",
+      "TTS provider override. Default 'auto' (elevenlabs key > google key (gemini) > local kokoro).",
     ),
   voice: z.string().optional().describe("TTS voice id (provider-specific)."),
   imageProvider: z

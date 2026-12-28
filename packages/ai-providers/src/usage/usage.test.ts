@@ -71,7 +71,7 @@ describe("priceRecord", () => {
   });
 
   it("leaves unknown models, unlisted prices, and unit mismatches unpriced", () => {
-    expect(priceRecord(record({ provider: "openai", kind: "speech", model: "gpt-4o-mini-tts", amount: { unit: "characters", count: 10 } }))).toBeUndefined();
+    expect(priceRecord(record({ provider: "elevenlabs", kind: "speech", model: "no-such-model", amount: { unit: "characters", count: 10 } }))).toBeUndefined();
     expect(priceRecord(record({ provider: "claude", kind: "llm", model: "claude-opus-4-7", amount: { unit: "tokens", input: 1, output: 1 } }))).toBeUndefined();
     expect(priceRecord(record({ provider: "elevenlabs", kind: "audio-isolation", model: "audio-isolation", amount: { unit: "requests", count: 1 } }))).toBeUndefined();
     expect(priceRecord(record({ provider: "elevenlabs", kind: "speech", model: "eleven_v3", amount: { unit: "seconds", count: 5 } }))).toBeUndefined();

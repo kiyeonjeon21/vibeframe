@@ -10,7 +10,7 @@ models_recommended: []
 
 # Kokoro
 
-VibeFrame uses Kokoro-82M as the free, local narration voice: `--tts kokoro`, and the `--tts auto` fallback when neither `ELEVENLABS_API_KEY` nor `OPENAI_API_KEY` is set.
+VibeFrame uses Kokoro-82M as the free, local narration voice: `--tts kokoro`, and the `--tts auto` fallback when neither `ELEVENLABS_API_KEY` nor `GOOGLE_API_KEY` is set.
 It runs in-process through the `kokoro-js` npm package (transformers.js + onnxruntime-node), with no API key and no network after the first model download.
 
 ## Models

@@ -31,7 +31,6 @@ async function rejection(promise: Promise<unknown>): Promise<ProviderError> {
 
 const CLOUD = {
   elevenlabs: { host: "api.elevenlabs.io", path: /^\/v1\/text-to-speech\//, model: "eleven_v3" },
-  openai: { host: "api.openai.com", path: /^\/v1\/audio\/speech$/, model: "gpt-4o-mini-tts" },
 } as const;
 
 describe.each(Object.entries(CLOUD))("%s meets the speech contract", (provider, route) => {
@@ -98,12 +97,12 @@ describe("gemini meets the speech contract", () => {
 });
 
 describe("speech provider order", () => {
-  it("tries ElevenLabs, Gemini, OpenAI, then local Kokoro", () => {
-    expect(SPEECH_GENERATOR_PROVIDERS).toEqual(["elevenlabs", "gemini", "openai", "kokoro"]);
+  it("tries ElevenLabs, Gemini, then local Kokoro", () => {
+    expect(SPEECH_GENERATOR_PROVIDERS).toEqual(["elevenlabs", "gemini", "kokoro"]);
   });
 
   it("names each provider's container before the call", () => {
-    expect(SPEECH_GENERATOR_PROVIDERS.map(speechAudioExtension)).toEqual(["mp3", "wav", "mp3", "wav"]);
+    expect(SPEECH_GENERATOR_PROVIDERS.map(speechAudioExtension)).toEqual(["mp3", "wav", "wav"]);
   });
 });
 
@@ -124,12 +123,6 @@ describe("speech provider specifics", () => {
     );
     const tts = await createSpeechGenerator("elevenlabs", "k");
     expect(await rejection(tts.synthesize({ text: "x" }))).toMatchObject({ kind: "quota" });
-  });
-
-  it("OpenAI tts-1 accepts only its nine original voices", async () => {
-    const tts = await createSpeechGenerator("openai", "k");
-    const error = await rejection(tts.synthesize({ text: "x", model: "tts-1", voice: "marin" }));
-    expect(error.message).toMatch(/Unknown OpenAI voice "marin" for tts-1/);
   });
 
   it("Kokoro needs no key and refuses empty text", async () => {

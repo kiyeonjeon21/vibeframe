@@ -127,11 +127,11 @@ describe("vibe generate narration -p gemini", () => {
     expect(net.to(GEMINI)).toHaveLength(0);
   });
 
-  it("refuses an unknown provider naming the --provider flag", async () => {
+  it("refuses an unknown provider and lists the ones it has", async () => {
     const { exitCode, error } = await narrate(["Hello.", "-p", "azure"]);
 
     expect(exitCode).toBe(2);
-    expect(error).toMatchObject({ code: "USAGE_ERROR", error: "Invalid --provider: azure. Valid: auto, elevenlabs, gemini, openai, kokoro." });
+    expect(error).toMatchObject({ code: "USAGE_ERROR", error: 'Unknown narration provider "azure". Available: auto, elevenlabs, gemini, kokoro.' });
   });
 
   it("reports a rejected key as AUTH_ERROR (exit 4) with Google's message, and writes nothing", async () => {

@@ -12,7 +12,7 @@
  * Idempotent: assets that already exist on disk are reused unless `force`.
  *
  * Scope held tight for v0.60:
- *   - TTS via `resolveTtsProvider` (ElevenLabs / OpenAI / Kokoro auto-fallback)
+ *   - TTS via `resolveTtsProvider` (ElevenLabs / Gemini / Kokoro auto-fallback)
  *   - T2I via OpenAI, Gemini, or Grok
  *   - No transcribe step (compose handles its own)
  *   - No root `index.html` synthesis — driver expects the project to
@@ -130,6 +130,7 @@ import {
 } from "./status-jobs.js";
 import { contractQuality } from "./image-jobs.js";
 import { executeSceneRepair, type SceneRepairResult } from "./scene-repair.js";
+import { parseTtsProviderName } from "./tts-providers.js";
 import { resolveTtsProvider, TtsKeyMissingError, type TtsProviderName } from "./tts-resolve.js";
 import { resolveSceneBuildMode, type SceneBuildMode } from "./scene-build-mode.js";
 import { writeImageFile } from "../../utils/image-file.js";
@@ -734,7 +735,7 @@ export async function executeSceneBuild(opts: SceneBuildOptions): Promise<SceneB
   const frontmatterProviders = parsed.frontmatter?.providers as Record<string, unknown> | undefined;
   const ttsProvider =
     opts.ttsProvider ??
-    (stringOrUndefined(frontmatterProviders?.tts) as TtsProviderName | undefined) ??
+    stringOrUndefined(frontmatterProviders?.tts) ??
     buildPlan.config.config.providers.narration ??
     "auto";
   const imageProvider = (opts.imageProvider ??
@@ -1369,7 +1370,8 @@ export async function executeSceneBuild(opts: SceneBuildOptions): Promise<SceneB
 
 interface BeatDispatchContext {
   projectDir: string;
-  ttsProvider: TtsProviderName;
+  /** As written: an unusable name fails only the beats that need new narration. */
+  ttsProvider: string;
   voice?: string;
   imageProvider: BuildImageProvider;
   videoProvider: BuildVideoProvider;
@@ -1721,7 +1723,7 @@ async function dispatchNarration(beat: Beat, ctx: BeatDispatchContext): Promise<
 
   let resolution;
   try {
-    resolution = await resolveTtsProvider(ctx.ttsProvider);
+    resolution = await resolveTtsProvider(parseTtsProviderName(ctx.ttsProvider));
   } catch (err) {
     const error = err instanceof TtsKeyMissingError ? err.message : (err as Error).message;
     ctx.onProgress({ type: "narration-failed", beatId: beat.id, error });

@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   KOKORO_DEFAULT_VOICE,
+  KOKORO_VOICES,
   KOKORO_MODEL_ID,
   KOKORO_MAX_CHUNK_CHARS,
   KokoroProvider,
@@ -106,6 +107,24 @@ describe("KokoroProvider", () => {
       message: "Empty text",
     });
     expect(calls.loadCount).toBe(0);
+  });
+
+  it("refuses an unknown voice without loading the model", async () => {
+    const { factory, calls } = makeFakeFactory();
+    __setKokoroFactoryForTests(factory);
+
+    await expect(provider.synthesize({ text: "Hi.", voice: "marin" })).rejects.toMatchObject({
+      kind: "invalid-request",
+      message: expect.stringMatching(/^Unknown Kokoro voice "marin"\. Available voices: af_heart, /),
+    });
+    expect(calls.loadCount).toBe(0);
+  });
+
+  it("lists the voices the installed kokoro-js has", async () => {
+    const { KokoroTTS } = await import("kokoro-js");
+    // A getter over a constant table, so no model is loaded.
+    const voices = Object.getOwnPropertyDescriptor(KokoroTTS.prototype, "voices")?.get?.call({});
+    expect([...KOKORO_VOICES]).toEqual(Object.keys(voices));
   });
 
   it("synthesises speech with default voice + speed and returns WAV bytes", async () => {
@@ -220,7 +239,7 @@ describe("mapKokoroImportError", () => {
     const mapped = mapKokoroImportError(raw);
     expect(mapped.message).toContain("kokoro-js could not be loaded");
     expect(mapped.message).toContain("npm i kokoro-js");
-    expect(mapped.message).toContain("OPENAI_API_KEY");
+    expect(mapped.message).toContain("GOOGLE_API_KEY");
     expect(mapped.message).toContain("ELEVENLABS_API_KEY");
   });
 

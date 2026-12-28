@@ -47,13 +47,11 @@ describe("provider registry — derived shapes match v0.67 hardcoded arrays", ()
   });
 
   it("getProvidersFor('speech') matches SPEECH_PROVIDERS", () => {
-    // Gemini TTS, then OpenAI TTS (gpt-4o-mini-tts, shuts down 2027-01-06),
-    // slot between ElevenLabs and the local Kokoro fallback, in the order of
+    // Gemini TTS slots between ElevenLabs and the local Kokoro fallback, in the order of
     // SPEECH_GENERATOR_PROVIDERS (resolveTtsProvider's auto order).
     expect(getProvidersFor("speech")).toEqual([
       { name: "elevenlabs", envVar: "ELEVENLABS_API_KEY", label: "ElevenLabs" },
       { name: "gemini", envVar: "GOOGLE_API_KEY", label: "Gemini" },
-      { name: "openai", envVar: "OPENAI_API_KEY", label: "OpenAI" },
       { name: "kokoro", envVar: null, label: "Kokoro (local)" },
     ]);
     expect(getProvidersFor("speech").map((p) => p.name)).toEqual([...SPEECH_GENERATOR_PROVIDERS]);
