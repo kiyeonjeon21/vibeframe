@@ -108,9 +108,11 @@ export default function PrivacyPage() {
               ))}
             </ul>
             <p className="mt-2">
-              Seedance on fal accepts images only by URL. When you give it a local image,
-              VibeFrame uploads that image to the upload host you configured (ImgBB with{" "}
-              <code>IMGBB_API_KEY</code>, or your own S3 bucket) and passes the link to fal.
+              Seedance on fal and Kling accept images only by URL. When you give them a local
+              image, VibeFrame uploads it and passes on the link, which anyone who has it can
+              open. For Seedance the upload goes to fal&apos;s own storage and is set to expire
+              after an hour. For Kling it goes to the upload host you configured (ImgBB with{" "}
+              <code>IMGBB_API_KEY</code>, or your own S3 bucket).
             </p>
             <p className="mt-2">
               Operations that do not name a provider (ffmpeg-based edits, media detection,

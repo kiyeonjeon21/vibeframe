@@ -155,7 +155,7 @@ export ELEVENLABS_API_KEY="..."    # TTS, music, sound effects
 export KLING_API_KEY="..."         # Kling video
 export RUNWAY_API_SECRET="..."     # Runway video
 export REPLICATE_API_TOKEN="..."   # MusicGen
-export IMGBB_API_KEY="..."         # Local image upload (Seedance image-to-video)
+export IMGBB_API_KEY="..."         # Local image upload (Kling image-to-video)
 ```
 
 `vibe doctor --json` reports configured keys + ffmpeg/Chrome availability.

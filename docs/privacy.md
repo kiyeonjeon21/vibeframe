@@ -56,9 +56,11 @@ processes that data under its own privacy policy:
 - Google: <https://policies.google.com/privacy>
 - ElevenLabs: <https://elevenlabs.io/privacy>
 
-Seedance on fal accepts images only by URL. When you give it a local image,
-VibeFrame uploads that image to the upload host you configured (ImgBB with
-`IMGBB_API_KEY`, or your own S3 bucket) and passes the link to fal.
+Seedance on fal and Kling accept images only by URL. When you give them a local
+image, VibeFrame uploads it and passes on the link, which anyone who has it can
+open. For Seedance the upload goes to fal's own storage and is set to expire
+after an hour. For Kling it goes to the upload host you configured (ImgBB with
+`IMGBB_API_KEY`, or your own S3 bucket).
 
 Operations that do not name a provider (ffmpeg-based edits, media detection,
 scene linting, rendering, local Kokoro TTS) run fully locally and send

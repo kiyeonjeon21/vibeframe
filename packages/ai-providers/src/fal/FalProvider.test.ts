@@ -1,7 +1,7 @@
 /**
- * FalProvider tests against the fake provider network: the real
- * `@fal-ai/client` SDK runs, and only `fetch` is scripted, so endpoint
- * choice, payloads, the queue protocol, and storage uploads are all real.
+ * FalProvider tests against the fake provider network: only `fetch` is
+ * scripted, so endpoint choice, payloads, the queue protocol, and storage
+ * uploads (through `@fal-ai/client`) are all real.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

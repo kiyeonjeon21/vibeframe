@@ -258,7 +258,7 @@ const AI_FEATURES: AIFeature[] = [
     providerChoices: [
       {
         label: "Seedance 2.0 via fal.ai",
-        desc: "recommended default, text-to-video + image-to-video",
+        desc: "text-to-video + image-to-video",
         key: {
           configKey: "fal",
           envVar: "FAL_API_KEY",
@@ -266,15 +266,6 @@ const AI_FEATURES: AIFeature[] = [
           url: "https://fal.ai/dashboard/keys",
           what: "ByteDance Seedance 2.0 text-to-video and image-to-video",
         },
-        extraKeys: [
-          {
-            configKey: "imgbb",
-            envVar: "IMGBB_API_KEY",
-            name: "ImgBB",
-            url: "https://api.imgbb.com/",
-            what: "Image hosting for Seedance image-to-video uploads",
-          },
-        ],
         defaultFor: { kind: "video", value: "seedance" },
       },
       {
@@ -457,10 +448,6 @@ function getConfiguredUploadProvider(
     : "imgbb";
 }
 
-function hasVideoFeature(features: AIFeature[]): boolean {
-  return features.some((feature) => feature.label === "Videos");
-}
-
 async function promptOptionalValue(
   label: string,
   currentValue: string | undefined
@@ -474,11 +461,11 @@ async function promptOptionalValue(
 async function configureUploadHost(
   config: NonNullable<Awaited<ReturnType<typeof loadConfig>>>
 ): Promise<"continue" | "back"> {
-  console.log(chalk.dim("2b. Upload host"));
+  console.log(chalk.dim("3b. Upload host"));
   console.log(chalk.bold("Where should image-to-video upload reference images?"));
   console.log(
     chalk.dim(
-      "  Seedance and Kling need a temporary HTTPS image URL when you start from a local image."
+      "  Kling needs a temporary HTTPS image URL when you start from a local image."
     )
   );
   console.log();
@@ -503,7 +490,7 @@ async function configureUploadHost(
   if (selected === 0) {
     config.upload.provider = "imgbb";
     process.env.VIBE_UPLOAD_PROVIDER = "imgbb";
-    console.log(chalk.dim("  ImgBB selected. Seedance/Kling setup will ask for IMGBB_API_KEY."));
+    console.log(chalk.dim("  ImgBB selected. Kling setup will ask for IMGBB_API_KEY."));
     console.log();
     return "continue";
   }
@@ -957,14 +944,6 @@ async function runAIFeaturesSetup(
       return { tryCommand: "vibe --help", selectedFeatures: [] };
     }
 
-    if (hasVideoFeature(selectedFeatures)) {
-      const uploadResult = await configureUploadHost(config);
-      if (uploadResult === "back") {
-        console.log();
-        continue featureSelection;
-      }
-    }
-
     const plannedKeys = new Map<string, AIFeatureKey[]>();
 
     console.log(chalk.dim("3. Providers"));
@@ -1031,6 +1010,14 @@ async function runAIFeaturesSetup(
         const defaultChoice = selectedChoices.find((choice) => choice.defaultFor);
         if (defaultChoice) {
           applyProviderDefault(config, defaultChoice);
+        }
+
+        // Only a provider that takes images by URL alone (Kling) lists an upload host key.
+        if (selectedChoices.some((choice) => choice.extraKeys)) {
+          if ((await configureUploadHost(config)) === "back") {
+            console.log();
+            continue featureSelection;
+          }
         }
 
         for (const choice of selectedChoices) {
