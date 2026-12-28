@@ -29,9 +29,13 @@ import { createSubCompDurationSyncPlans } from "./sub-comp-duration-sync.js";
 import { executeSceneRepair } from "./scene-repair.js";
 import { rootExists } from "./scene-lint.js";
 import { STAGE_RUNTIME } from "./stage/stage.js";
+import { isJsonMode } from "../output.js";
 import { executeSceneAssemble } from "./scene-assemble.js";
 import { readProjectConfig } from "./project-config.js";
 import { aspectToDims, type SceneAspect } from "./scene-project.js";
+
+/** With --json, stderr holds only the error envelope; the render's own warnings are on the job. */
+const SILENT = { error() {}, warn() {}, info() {}, debug() {}, isLevelEnabled: () => false };
 
 export type RenderFps = 24 | 30 | 60;
 export type RenderQuality = "draft" | "standard" | "high";
@@ -357,6 +361,7 @@ export async function executeSceneRender(opts: SceneRenderOptions = {}): Promise
   const browser = findChrome();
   const job = createRenderJob({
     ...config,
+    ...(isJsonMode() ? { logger: SILENT } : {}),
     producerConfig: resolveConfig({ ...(browser ? { chromePath: browser } : {}), ...(opts.gpu ? { browserGpuMode: "auto" as const } : {}) }),
   });
   const start = Date.now();

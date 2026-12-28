@@ -102,12 +102,7 @@ Examples:
 
     if (!result.success) {
       spinner?.fail("Preview failed");
-      if (isJsonMode()) {
-        outputSuccess({ command: "preview", startedAt, data: { ...result } });
-        process.exitCode = 1;
-        return;
-      }
-      exitWithError(generalError(result.error ?? "Preview failed"));
+      exitWithError({ ...generalError(result.error ?? "Preview failed"), data: { ...result } });
     }
 
     if (isJsonMode() || isQuietMode()) {

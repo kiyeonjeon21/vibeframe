@@ -98,12 +98,7 @@ Examples:
 
     if (!result.success) {
       spinner?.fail("Render failed");
-      if (isJsonMode()) {
-        outputSuccess({ command: "render", startedAt, data: { ...result } });
-        process.exitCode = 1;
-        return;
-      }
-      exitWithError(generalError(result.error ?? "Render failed"));
+      exitWithError({ ...generalError(result.error ?? "Render failed"), data: { ...result } });
     }
 
     if (isJsonMode() || isQuietMode()) {
