@@ -63,6 +63,7 @@ import { estimateImageCostUsd } from "../commands/_shared/image-cost.js";
 import { IMAGE_PROVIDER_ENV, IMAGE_PROVIDER_LABELS } from "../commands/_shared/image-jobs.js";
 import { VIDEO_PROVIDER_ENV, VIDEO_PROVIDER_LABELS } from "../commands/_shared/video-jobs.js";
 import { ffmpegToolsAvailable } from "../commands/_shared/ffmpeg-gate.js";
+import { executeInspectModel } from "../commands/_shared/model3d/inspect.js";
 import { putArtifact } from "../jobs/artifact-store.js";
 import { artifactTempDir } from "../jobs/paths.js";
 import {
@@ -197,6 +198,7 @@ type OperationTarget =
       model: null;
       location: Location;
       mock: false;
+      needsFfmpeg: boolean;
       prepare: (descriptor: CapabilityDescriptor, params: Params, ctx: ExecutionContext) => Promise<Prepared>;
     }
   | ImageTarget
@@ -565,11 +567,13 @@ async function imageCost(
 const FFMPEG_MISSING = () =>
   generalError("FFmpeg not found", "Install with: brew install ffmpeg (macOS) or apt install ffmpeg (Linux). Run `vibe doctor` for details.");
 
-/**
- * The checks every local operation shares: the input is within bounds,
- * exists, is a type the operation accepts by its magic bytes, and FFmpeg
- * is installed.
- */
+/** prepareInput for an operation that runs FFmpeg or ffprobe, which must be installed. */
+async function prepareMediaInput(descriptor: CapabilityDescriptor, params: Params, ctx: ExecutionContext): Promise<{ input: string; mime: string } | { failure: StructuredError }> {
+  const checked = await prepareInput(descriptor, params, ctx);
+  return "failure" in checked || ffmpegToolsAvailable() ? checked : { failure: FFMPEG_MISSING() };
+}
+
+/** The input of a local operation: inside the caller's bounds, present, and of a type the operation accepts by its magic bytes. */
 async function prepareInput(descriptor: CapabilityDescriptor, params: Params, ctx: ExecutionContext): Promise<{ input: string; mime: string } | { failure: StructuredError }> {
   const resolved = resolveFileParam("input", params.input as string, ctx, "input");
   if ("failure" in resolved) return resolved;
@@ -584,7 +588,6 @@ async function prepareInput(descriptor: CapabilityDescriptor, params: Params, ct
       ),
     };
   }
-  if (!ffmpegToolsAvailable()) return { failure: FFMPEG_MISSING() };
   return { input, mime };
 }
 
@@ -638,7 +641,7 @@ async function runToOutput(
 }
 
 async function prepareResize(descriptor: CapabilityDescriptor, params: Params, ctx: ExecutionContext): Promise<Prepared> {
-  const checked = await prepareInput(descriptor, params, ctx);
+  const checked = await prepareMediaInput(descriptor, params, ctx);
   if ("failure" in checked) return checked;
   const target = prepareOutput("media.resize", params, ctx, checked.input, descriptor.outputMediaTypes);
   if ("failure" in target) return target;
@@ -651,7 +654,7 @@ async function prepareResize(descriptor: CapabilityDescriptor, params: Params, c
 }
 
 async function prepareThumbnail(descriptor: CapabilityDescriptor, params: Params, ctx: ExecutionContext): Promise<Prepared> {
-  const checked = await prepareInput(descriptor, params, ctx);
+  const checked = await prepareMediaInput(descriptor, params, ctx);
   if ("failure" in checked) return checked;
   const target = prepareOutput("media.thumbnail", params, ctx, checked.input, descriptor.outputMediaTypes);
   if ("failure" in target) return target;
@@ -668,7 +671,7 @@ async function prepareThumbnail(descriptor: CapabilityDescriptor, params: Params
 }
 
 async function prepareTranscode(descriptor: CapabilityDescriptor, params: Params, ctx: ExecutionContext): Promise<Prepared> {
-  const checked = await prepareInput(descriptor, params, ctx);
+  const checked = await prepareMediaInput(descriptor, params, ctx);
   if ("failure" in checked) return checked;
   const target = prepareOutput("media.transcode", params, ctx, checked.input, descriptor.outputMediaTypes);
   if ("failure" in target) return target;
@@ -677,7 +680,7 @@ async function prepareTranscode(descriptor: CapabilityDescriptor, params: Params
 }
 
 async function prepareInspect(descriptor: CapabilityDescriptor, params: Params, ctx: ExecutionContext): Promise<Prepared> {
-  const checked = await prepareInput(descriptor, params, ctx);
+  const checked = await prepareMediaInput(descriptor, params, ctx);
   if ("failure" in checked) return checked;
   return {
     run: async () => {
@@ -685,6 +688,23 @@ async function prepareInspect(descriptor: CapabilityDescriptor, params: Params, 
       let result: Record<string, unknown> | undefined;
       const error = await runLocal("ffprobe", async () => {
         result = await probeMedia(checked.input);
+      });
+      return { provider: null, model: null, inputs, outputs: [], cost: NO_COST, ...(result ? { result } : {}), ...(error ? { error } : {}) };
+    },
+  };
+}
+
+async function prepareModelInspect(descriptor: CapabilityDescriptor, params: Params, ctx: ExecutionContext): Promise<Prepared> {
+  const checked = await prepareInput(descriptor, params, ctx);
+  if ("failure" in checked) return checked;
+  return {
+    run: async () => {
+      const inputs = [await artifactFor(checked.input, "input")];
+      let result: Record<string, unknown> | undefined;
+      const error = await runLocal("model inspection", async () => {
+        const inspected = await executeInspectModel({ file: checked.input });
+        if (!inspected.success) throw new Error(inspected.error);
+        result = { ...inspected.inspection };
       });
       return { provider: null, model: null, inputs, outputs: [], cost: NO_COST, ...(result ? { result } : {}), ...(error ? { error } : {}) };
     },
@@ -774,13 +794,15 @@ function resolveTarget(descriptor: CapabilityDescriptor, params: Params): Target
       };
     }
     case "media.resize":
-      return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, prepare: prepareResize } };
+      return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: true, prepare: prepareResize } };
     case "media.thumbnail":
-      return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, prepare: prepareThumbnail } };
+      return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: true, prepare: prepareThumbnail } };
     case "media.inspect":
-      return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, prepare: prepareInspect } };
+      return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: true, prepare: prepareInspect } };
     case "media.transcode":
-      return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, prepare: prepareTranscode } };
+      return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: true, prepare: prepareTranscode } };
+    case "model.inspect":
+      return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: false, prepare: prepareModelInspect } };
   }
 }
 
@@ -1140,12 +1162,13 @@ function keyLookup(cwd: string): (envVar: string) => Promise<boolean> {
 
 /**
  * What the machine and the workspace lack to run `target`, or null: FFmpeg
- * for local operations and the mock video provider, an answer from the
+ * for the media operations and the mock video provider, an answer from the
  * configured local image endpoint, the workspace's key for a cloud provider. Resolves no key value and touches no file but the
  * workspace's config and .env files.
  */
 async function unavailable(target: OperationTarget, hasKey: (envVar: string) => Promise<boolean>): Promise<{ failure: StructuredError; reason: RoutingReason } | null> {
   if (target.kind === "local" || target.kind === "mock-video") {
+    if (target.kind === "local" && !target.needsFfmpeg) return null;
     if (ffmpegToolsAvailable()) return null;
     return { failure: FFMPEG_MISSING(), reason: { code: "backend_unavailable", message: "FFmpeg is not installed on this machine." } };
   }

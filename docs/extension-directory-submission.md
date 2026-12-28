@@ -134,6 +134,7 @@ unless noted) · **OW** = openWorldHint:true (calls an external provider).
 | detect_scenes | W (optional report), idempotent | `{"videoPath":"sample.mp4"}` |
 | detect_silence | W (report), idempotent | `{"mediaPath":"sample.mp4"}` |
 | detect_beats | W (report), idempotent | `{"audioPath":"sample.mp4"}` |
+| inspect_model | RO | `{"file":"robot.glb"}` |
 | inspect_media | RO, OW (Gemini) | `{"source":"bg.png","prompt":"Describe this image"}` |
 
 ### Workspace (key-free, fully local)

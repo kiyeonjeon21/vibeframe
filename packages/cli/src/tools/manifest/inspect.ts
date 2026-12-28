@@ -10,6 +10,7 @@ import { resolve } from "node:path";
 import { defineTool, type AnyTool, failedTool } from "../define-tool.js";
 import { executeAnalyze } from "../../commands/ai-analyze.js";
 import { inspectProject } from "../../commands/_shared/scene-inspect.js";
+import { executeInspectModel, modelSummaryLines } from "../../commands/_shared/model3d/inspect.js";
 import { inspectRender, previewInspectRender } from "../../commands/_shared/render-inspect.js";
 
 const PROJECT_DIR_DESCRIPTION =
@@ -125,6 +126,35 @@ export const inspectRenderTool = defineTool({
   },
 });
 
+// ── inspect_model ──────────────────────────────────────────────────────────
+
+export const inspectModelTool = defineTool({
+  name: "inspect_model",
+  category: "analyze",
+  cost: "free",
+  title: "Inspect 3D Model",
+  annotations: { readOnly: true, openWorld: false },
+  description:
+    "Check a 3D model file (GLB) locally: glTF validity, size in meters, triangles, textures, skeletons, and animation clips with their names and lengths. Free, no key, no network.",
+  schema: z.object({
+    file: z.string().describe("Path of the .glb file. Relative paths resolve under the working directory."),
+  }),
+  async execute(args, ctx) {
+    const inspected = await executeInspectModel({ file: resolve(ctx.workingDirectory, args.file) });
+    if (!inspected.success) return failedTool(inspected, "Model inspection failed");
+    const result = inspected.inspection;
+    return {
+      success: result.status !== "fail",
+      data: { ...result },
+      error: result.status === "fail" ? `${result.summary.errorCount} model inspection error(s)` : undefined,
+      humanLines: [
+        `${result.status === "pass" ? "✅" : result.status === "warn" ? "⚠️" : "❌"} Model inspection ${result.status} - score ${result.score}/100`,
+        ...(result.model ? modelSummaryLines(result.model) : []),
+      ],
+    };
+  },
+});
+
 // ── inspect_media ───────────────────────────────────────────────────────────
 
 export const analyzeMediaTool = defineTool({
@@ -162,5 +192,6 @@ export const analyzeMediaTool = defineTool({
 export const inspectTools: readonly AnyTool[] = [
   inspectProjectTool as unknown as AnyTool,
   inspectRenderTool as unknown as AnyTool,
+  inspectModelTool as unknown as AnyTool,
   analyzeMediaTool as unknown as AnyTool,
 ];

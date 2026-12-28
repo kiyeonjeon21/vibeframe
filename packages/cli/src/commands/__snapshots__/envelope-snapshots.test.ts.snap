@@ -2392,6 +2392,28 @@ exports[`CLI --describe schemas (drift detection) > vibe inspect media --describ
 }
 `;
 
+exports[`CLI --describe schemas (drift detection) > vibe inspect model --describe 1`] = `
+{
+  "cost": "free",
+  "description": "Check a 3D model (GLB): glTF validity, size, geometry, textures, skeletons, and animation clips",
+  "name": "inspect.model",
+  "note": "3D model (GLB) check; free, local, no key.",
+  "parameters": {
+    "properties": {
+      "file": {
+        "description": "3D model file (.glb)",
+        "type": "string",
+      },
+    },
+    "required": [
+      "file",
+    ],
+    "type": "object",
+  },
+  "surface": "public",
+}
+`;
+
 exports[`CLI --describe schemas (drift detection) > vibe inspect project --describe 1`] = `
 {
   "cost": "free",

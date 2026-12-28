@@ -253,12 +253,13 @@ Tool names are MCP-side. Your host typically prefixes them (e.g. Claude shows th
 | `detect_scenes`  | Find shot boundaries |
 | `detect_beats`   | Find music beats     |
 
-### Inspection (3)
+### Inspection (4)
 
 | Tool              | Description                                            |
 | ----------------- | ------------------------------------------------------ |
 | `inspect_project` | Local project completeness and composition checks      |
 | `inspect_render`  | Cheap local render checks, plus optional Gemini review |
+| `inspect_model`   | Local 3D model (GLB) checks                            |
 | `inspect_media`   | Unified image / video / YouTube analysis (Gemini)      |
 
 ### Remix & pipelines (3)

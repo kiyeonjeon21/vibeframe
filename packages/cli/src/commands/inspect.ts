@@ -9,6 +9,7 @@
  * Commands:
  *   inspect project - Local project completeness and composition checks
  *   inspect render  - Local rendered video checks plus optional Gemini review
+ *   inspect model   - Local 3D model (GLB) checks
  *   inspect media   - Unified analysis for images, videos, and YouTube URLs (Gemini)
  *
  * @dependencies Gemini (Google), FFmpeg (auto-fix filters)
@@ -39,6 +40,7 @@ import {
   previewInspectRender,
   type RenderInspectModel,
 } from "./_shared/render-inspect.js";
+import { executeInspectModel, modelSummaryLines } from "./_shared/model3d/inspect.js";
 import type { ReviewIssue, ReviewStatus } from "./_shared/review-report.js";
 
 const VALID_RENDER_AI_MODELS: RenderInspectModel[] = [
@@ -51,7 +53,7 @@ const VALID_RENDER_AI_MODELS: RenderInspectModel[] = [
 ];
 
 export const inspectCommand = new Command("inspect")
-  .description("Inspect projects, renders, and media")
+  .description("Inspect projects, renders, 3D models, and media")
   .addHelpText(
     "after",
     `
@@ -59,6 +61,7 @@ Examples:
   $ vibe inspect project my-video --json
   $ vibe inspect render my-video --cheap --json
   $ vibe inspect render my-video --ai --json
+  $ vibe inspect model robot.glb --json
   $ vibe inspect media image.png "Describe this image"
   $ vibe inspect media video.mp4 "Summarize this video"
   $ vibe inspect media "https://youtube.com/watch?v=..." "Key takeaways"
@@ -204,6 +207,35 @@ inspectCommand
     }
   });
 applyTier(inspectCommand.commands[inspectCommand.commands.length - 1], "low");
+
+// ── inspect model ─────────────────────────────────────────────────────
+
+inspectCommand
+  .command("model")
+  .description("Check a 3D model (GLB): glTF validity, size, geometry, textures, skeletons, and animation clips")
+  .argument("<file>", "3D model file (.glb)")
+  .action(async (fileArg: string) => {
+    const startedAt = Date.now();
+    try {
+      rejectControlChars(fileArg);
+      const inspected = await executeInspectModel({ file: fileArg });
+      if (!inspected.success) exitWithError(inspected.failure);
+      const result = inspected.inspection;
+      if (isJsonMode()) {
+        outputSuccess({ command: "inspect model", startedAt, data: { ...result } });
+      } else {
+        printInspectSummary("Model Inspection", result.status, result.score, result.issues);
+        if (result.model) {
+          console.log();
+          for (const line of modelSummaryLines(result.model)) console.log(`  ${line}`);
+        }
+      }
+      if (result.status === "fail") process.exitCode = 1;
+    } catch (error) {
+      exitWithError(failureFromError(error, "Model inspection failed"));
+    }
+  });
+applyTier(inspectCommand.commands[inspectCommand.commands.length - 1], "free");
 
 // ── analyze media ──────────────────────────────────────────────────────
 

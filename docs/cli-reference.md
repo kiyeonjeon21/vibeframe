@@ -119,7 +119,7 @@ surface, and inspect `replacement` on legacy commands before using them.
 
 | Surface      | Count | Examples                                                                                                                                                                                                                |
 | ------------ | ----: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Public**   |    38 | `generate.image` · `generate.video` · `generate.narration` · `generate.sound-effect` · `generate.music` · `generate.thumbnail` · `edit.silence-cut` · `edit.caption` · `edit.noise-reduce` · `edit.jump-cut` · +28 more |
+| **Public**   |    39 | `generate.image` · `generate.video` · `generate.narration` · `generate.sound-effect` · `generate.music` · `generate.thumbnail` · `edit.silence-cut` · `edit.caption` · `edit.noise-reduce` · `edit.jump-cut` · +29 more |
 | **Agent**    |    32 | `storyboard.list` · `storyboard.get` · `storyboard.set` · `storyboard.move` · `run` · `capability.list` · `operation.execute` · `operation.validate` · `operation.estimate` · `job.submit` · +22 more                   |
 | **Advanced** |    33 | `generate.motion` · `generate.video-cancel` · `generate.video-extend` · `edit.fade` · `edit.translate-srt` · `edit.motion-overlay` · `edit.grade` · `edit.text-overlay` · `edit.speed-ramp` · `edit.image` · +23 more   |
 | **Legacy**   |     0 | -                                                                                                                                                                                                                       |
@@ -133,7 +133,7 @@ listed in their command sections for compatibility.
 
 | Tier          | Count | Examples                                                                                                                                                           | Per-call cost                                   |
 | ------------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
-| **Free**      |    67 | `audio.duck` · `design.validate` · `detect.beats` · `detect.scenes` · `detect.silence` · `doctor` · `edit.noise-reduce` · `edit.upscale` · +59 more                | local, no API call                              |
+| **Free**      |    68 | `audio.duck` · `design.validate` · `detect.beats` · `detect.scenes` · `detect.silence` · `doctor` · `edit.noise-reduce` · `edit.upscale` · +60 more                | local, no API call                              |
 | **Low**       |    19 | `audio.transcribe` · `edit.caption` · `edit.jump-cut` · `edit.silence-cut` · `generate.music` · `generate.narration` · `generate.sound-effect` · `init` · +11 more | about $0.01-$0.50 per call                      |
 | **High**      |    13 | `audio.dub` · `edit.reframe` · `generate.image` · `generate.thumbnail` · `remix.auto-shorts` · `remix.highlights` · `job.approve` · `job.retry` · +5 more          | about $0.01-$2 per call                         |
 | **Very High** |     6 | `build` · `generate.video` · `run` · `generate.video-extend` · `take.edit` · `take.extend`                                                                         | about $0.50-$5 per clip, more for a whole build |
@@ -1003,6 +1003,19 @@ Cost tier: `low`
 - `verbose` _(boolean)_ - Show token usage
 - `fields` _(string)_ - Comma-separated fields to include in output (e.g., response,model)
 - `dryRun` _(boolean)_ - Preview parameters without executing
+
+#### `vibe inspect model`
+
+Check a 3D model (GLB): glTF validity, size, geometry, textures, skeletons, and animation clips
+
+Product surface: `public`
+Note: 3D model (GLB) check; free, local, no key.
+
+Cost tier: `free`
+
+**Parameters:**
+
+- `file` _(string)_ **required** - 3D model file (.glb)
 
 #### `vibe inspect project`
 

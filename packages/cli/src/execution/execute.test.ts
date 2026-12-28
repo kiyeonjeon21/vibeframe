@@ -51,10 +51,10 @@ function takeCount(): number {
 }
 
 describe("capability listing", () => {
-  it("describes the six operations with parameters, cost, mode, and location", () => {
+  it("describes the operations with parameters, cost, mode, and location", () => {
     const list = listCapabilities();
     expect(list.map((c) => c.operation)).toEqual([...OPERATION_IDS]);
-    expect(list).toHaveLength(6);
+    expect(list).toHaveLength(7);
     for (const c of list) {
       expect(c.schemaVersion).toBe(CONTRACT_VERSION);
       expect(c.executionMode).toBe(c.operation === "video.generate" ? "async" : "sync");
@@ -63,7 +63,7 @@ describe("capability listing", () => {
       expect(["local", "remote"]).toContain(c.location);
       expect(Array.isArray(c.inputMediaTypes) && Array.isArray(c.outputMediaTypes)).toBe(true);
     }
-    for (const id of ["media.resize", "media.thumbnail", "media.inspect", "media.transcode"]) {
+    for (const id of ["media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.inspect"]) {
       expect(getCapability(id)).toMatchObject({ location: "local", cost: { kind: "free" }, providers: [] });
     }
     expect(getCapability("nope.unknown")).toBeUndefined();
@@ -361,6 +361,7 @@ describe("file parameters, media.transcode, and the video image input", () => {
       "media.thumbnail": { input: "input", output: "output" },
       "media.inspect": { input: "input" },
       "media.transcode": { input: "input", output: "output" },
+      "model.inspect": { input: "input" },
       "video.generate": { output: "output", image: "input" },
     });
   });

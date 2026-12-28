@@ -11,7 +11,7 @@ export const SCHEMA_VERSION_HEADER = "VibeFrame-Schema-Version";
 
 // ── capabilities, providers, models ────────────────────────────────────────
 
-export type OperationId = "image.generate" | "media.resize" | "media.thumbnail" | "media.inspect" | "media.transcode" | "video.generate";
+export type OperationId = "image.generate" | "media.resize" | "media.thumbnail" | "media.inspect" | "media.transcode" | "model.inspect" | "video.generate";
 export type ExecutionMode = "sync" | "async";
 export type Location = "local" | "remote";
 export type CostKind = "free" | "paid";
@@ -409,7 +409,7 @@ export interface ReceiptArtifact {
   path: string;
   hash: ContentHash;
   bytes: number;
-  mediaType: "image" | "video" | "audio" | "other";
+  mediaType: "image" | "video" | "audio" | "model" | "other";
   mimeType: string;
   width?: number;
   height?: number;

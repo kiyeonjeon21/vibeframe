@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ffmpegToolsAvailable } from "../commands/_shared/ffmpeg-gate.js";
+import { packGlb, tetrahedron } from "../commands/_shared/model3d/glb-fixture.js";
 import type { StructuredError } from "../commands/output.js";
 import { renderMockPng } from "../execution/mock-image.js";
 import { createFakeProviderNetwork, type FakeProviderNetwork } from "../testing/fake-provider-network.js";
@@ -316,6 +317,14 @@ describe("validateWorkflow refuses", () => {
     const failure = await refused(definition, { frame: "given-frame.png" });
     expect(failure.code).toBe("WORKFLOW_ARTIFACT_TYPE_MISMATCH");
     expect(failure.data).toMatchObject({ step: "final", parameter: "input", reference: "inputs.frame" });
+  });
+
+  it("a 3D model given to a video step, but not to model.inspect", async () => {
+    const { json, bin } = tetrahedron();
+    writeFileSync(join(cwd, "given-model.glb"), packGlb(json, bin));
+    const flow = (operation: string, params: Record<string, unknown>): Definition => ({ version: 1, name: "3d", inputs: { asset: { type: "model" } }, steps: [{ id: "only", operation, params: { input: "${{ inputs.asset }}", ...params } }] });
+    expect((await refused(flow("media.transcode", { output: "final.mp4" }), { asset: "given-model.glb" })).code).toBe("WORKFLOW_ARTIFACT_TYPE_MISMATCH");
+    expect((await validateWorkflow(flow("model.inspect", {}), { asset: "given-model.glb" }, ctx)).ok).toBe(true);
   });
 
   it("a missing input with WORKFLOW_INPUT_MISSING", async () => {
