@@ -20,6 +20,7 @@ import { expectedVideoCostUsd } from "../commands/_shared/video-jobs.js";
 import type { CostEstimate } from "../policy/accounting.js";
 import { ZERO, formatUsd, fromEstimatorUsd } from "../policy/money.js";
 import type { CapabilityDescriptor } from "./contract.js";
+import { modelSelection } from "./model-generate.js";
 import { videoRequestFor } from "./video-generate.js";
 
 type Params = Record<string, unknown>;
@@ -59,7 +60,10 @@ export async function estimateFor(
     case "video.generate":
       return fromCatalog(await expectedVideoCostUsd(provider, videoRequestFor(model, params)), source);
     case "model.generate":
-      return fromCatalog(model3dCostUsd(resolveModel3d(provider, { model }), { rig: params.rig === true }), source);
+    case "model.rig": {
+      const selection = modelSelection(descriptor.operation, params);
+      return fromCatalog(model3dCostUsd(resolveModel3d(provider, { ...selection, model }), selection), source);
+    }
     default:
       return { status: "unknown", basis: "none", source };
   }

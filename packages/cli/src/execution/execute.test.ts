@@ -54,10 +54,10 @@ describe("capability listing", () => {
   it("describes the operations with parameters, cost, mode, and location", () => {
     const list = listCapabilities();
     expect(list.map((c) => c.operation)).toEqual([...OPERATION_IDS]);
-    expect(list).toHaveLength(9);
+    expect(list).toHaveLength(10);
     for (const c of list) {
       expect(c.schemaVersion).toBe(CONTRACT_VERSION);
-      expect(c.executionMode).toBe(c.operation === "video.generate" || c.operation === "model.generate" ? "async" : "sync");
+      expect(c.executionMode).toBe(["video.generate", "model.generate", "model.rig"].includes(c.operation) ? "async" : "sync");
       expect(c.parameters).toMatchObject({ type: "object", additionalProperties: false });
       expect(["free", "paid"]).toContain(c.cost.kind);
       expect(["local", "remote"]).toContain(c.location);
@@ -362,8 +362,9 @@ describe("file parameters, media.transcode, and the video image input", () => {
       "media.inspect": { input: "input" },
       "media.transcode": { input: "input", output: "output" },
       "model.edit": { input: "input", output: "output" },
-      "model.generate": { image: "input", output: "output" },
+      "model.generate": { image: "input", back: "input", left: "input", right: "input", output: "output" },
       "model.inspect": { input: "input" },
+      "model.rig": { input: "input", output: "output" },
       "video.generate": { output: "output", image: "input" },
     });
   });

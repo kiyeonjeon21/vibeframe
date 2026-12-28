@@ -116,7 +116,7 @@ import { renderMockPng } from "./mock-image.js";
 import { MOCK_VIDEO_DEFAULT_DURATION_SEC, renderMockVideo } from "./mock-video.js";
 import { estimateFor } from "./estimate.js";
 import type { ExternalPlan } from "./external.js";
-import { planModelGenerate, resolveModelTarget, type ModelTarget } from "./model-generate.js";
+import { planModelGenerate, planModelRig, resolveModelTarget, type ModelTarget } from "./model-generate.js";
 import {
   attemptLimit,
   outcomeSpendRefusal,
@@ -838,6 +838,7 @@ function resolveTarget(descriptor: CapabilityDescriptor, params: Params): Target
     case "model.edit":
       return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: false, prepare: prepareModelEdit } };
     case "model.generate":
+    case "model.rig":
       return resolveModelTarget(descriptor, params);
     case "model.inspect":
       return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: false, prepare: prepareModelInspect } };
@@ -852,7 +853,7 @@ function prepareTarget(descriptor: CapabilityDescriptor, params: Params, ctx: Ex
     case "video":
       return planVideoGenerate(target.video, params, ctx);
     case "model":
-      return planModelGenerate(target, params, ctx);
+      return descriptor.operation === "model.rig" ? planModelRig(target, params, ctx) : planModelGenerate(target, params, ctx);
     case "mock-video":
       return prepareMockVideo(descriptor, params, ctx);
     case "local":

@@ -1,5 +1,5 @@
 /**
- * `vibe generate rig` on the fake provider network: only `fetch` is faked,
+ * `vibe generate rig` and model.rig on the fake provider network: only `fetch` is faked,
  * so the real requests, files, takes and job records are tested. A paid job
  * is never sent twice, and a model that cannot be rigged is never sent.
  */
@@ -9,8 +9,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { estimateOperation, executeOperation, prepareOperation } from "../../../execution/execute.js";
 import { findTake } from "../../../takes/query.js";
 import { createFakeProviderNetwork, falRigResult, falUploads, jsonResponse, type FakeProviderNetwork } from "../../../testing/fake-provider-network.js";
+import { runModelJobAcrossRestart } from "../../../testing/model-job-restart.js";
 import { prepareStage } from "../stage/stage.js";
 import { listJobRecords, readJobRecord, refreshJobRecord } from "../status-jobs.js";
 import { asymmetricCharacter, packGlb, skinnedTetrahedron, tetrahedron } from "./glb-fixture.js";
@@ -226,5 +228,60 @@ describe("generate rig check", () => {
     }
     expect(net.requests).toEqual([]);
     expect(await listJobRecords(cwd)).toEqual([]);
+  });
+});
+
+describe("model.rig", () => {
+  const params = { input: "hero.glb", output: "rigged.glb" };
+  const prepare = (asked: Record<string, unknown>, via: "cli" | "mcp" = "cli") => prepareOperation({ operation: "model.rig", params: asked }, { cwd, via });
+
+  it("is priced from the catalog without a key, and refused without one", async () => {
+    delete process.env.FAL_API_KEY;
+    process.env.HOME = cwd;
+    expect(await estimateOperation({ operation: "model.rig", params }, { cwd, via: "cli" })).toMatchObject({
+      ok: true,
+      estimate: { provider: "fal", model: "fal-ai/meshy/rigging", executionMode: "async", estimate: { usd: "0.20", basis: "catalog" } },
+    });
+    expect(await prepare(params)).toMatchObject({ ok: false, failure: { code: "API_KEY_MISSING" } });
+    expect(net.requests).toEqual([]);
+  });
+
+  it("runs only as a job", async () => {
+    expect(await executeOperation({ operation: "model.rig", params }, { cwd, via: "cli" })).toMatchObject({ ok: false });
+    expect(net.requests).toEqual([]);
+  });
+
+  it("refuses what cannot be rigged before any request", async () => {
+    writeFileSync(join(cwd, "skinned.glb"), skinnedTetrahedron());
+    writeFileSync(join(cwd, "tall.glb"), character(10));
+    writeFileSync(join(cwd, "picture.glb"), Buffer.from("\x89PNG\r\n\x1a\n", "latin1"));
+    writeFileSync(join(cwd, "taken.glb"), "taken");
+    const cases: Array<[Record<string, unknown>, RegExp]> = [
+      [{ input: "missing.glb" }, /missing\.glb/],
+      [{ input: "picture.glb" }, /is not a GLB file/],
+      [{ input: "skinned.glb" }, /already has a skeleton/],
+      [{ input: "tall.glb" }, /outside the 0\.5 to 3 m/],
+      [{ input: "hero.glb", height: 0 }, /at least/],
+      [{ input: "hero.glb", fingers: "yes" }, /must be a boolean/],
+      [{ input: "hero.glb", model: "nope" }, /Unknown rigging model/],
+      [{ input: "hero.glb", output: "rigged.fbx" }, /writes \.glb/],
+      [{ input: "hero.glb", output: "taken.glb" }, /will not overwrite/],
+    ];
+    for (const [asked, reason] of cases) {
+      expect(await prepare(asked), JSON.stringify(asked)).toMatchObject({ ok: false, failure: { error: expect.stringMatching(reason) } });
+    }
+    expect(await prepare({ input: "../hero.glb" }, "mcp")).toMatchObject({ ok: false, failure: { error: expect.stringContaining("outside the workspace") } });
+    expect(await prepare({ input: "tall.glb", height: 1.8 })).toMatchObject({ ok: true, mode: "async" });
+    expect(net.requests).toEqual([]);
+  });
+
+  it("survives a restart without a second submit, and keeps every file", async () => {
+    const { job, reservedAtSubmit } = await runModelJobAcrossRestart(net, cwd, "model.rig", { ...params, fingers: true }, falRigResult());
+    expect(reservedAtSubmit).toEqual({ usd: "0.20", state: "reserved" });
+    expect(job).toMatchObject({ state: "completed", receipt: { status: "completed", provider: "fal", model: "fal-ai/meshy/rigging", inputs: [{ mimeType: "model/gltf-binary" }] } });
+    expect(job.receipt!.outputs.map((output) => readFileSync(output.path))).toEqual([FILES.rigged, FILES.walk, FILES.run]);
+    expect(readFileSync(join(cwd, "rigged.glb"))).toEqual(FILES.rigged);
+    expect(submits()).toMatchObject([{ path: "/fal-ai/meshy/rigging", body: { height_meters: 1.7, include_fingers: true } }]);
+    expect(await takeOf(job.receipt!.takeId)).toMatchObject({ cost: { usd: 0.2 }, inputs: [{ role: "source", path: "hero.glb" }] });
   });
 });

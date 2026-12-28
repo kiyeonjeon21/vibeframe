@@ -151,7 +151,7 @@ turn downstream input paths into step references.
 
 ## Workflow Files
 
-A workflow is the versioned format for chains of contract operations (`vibe capability list`): today `image.generate`, `video.generate` (with `image` for image-to-video), `media.resize`, `media.thumbnail`, `media.inspect`, `media.transcode`, and `model.generate` (from an image, paid), `model.edit` and `model.inspect` for 3D models (GLB).
+A workflow is the versioned format for chains of contract operations (`vibe capability list`): today `image.generate`, `video.generate` (with `image` for image-to-video), `media.resize`, `media.thumbnail`, `media.inspect`, `media.transcode`, and `model.generate` (from an image or several views, paid), `model.rig` (a skeleton with walking and running clips, paid), `model.edit` and `model.inspect` for 3D models (GLB).
 Use it when the user wants each step to be a durable job: validated and priced before anything runs, stopped before a step that would cross its budget, paused for the user's approval, and resumable without paying again for steps that already succeeded.
 Steps that need a legacy action with no operation (TTS, music, edits, scene builds) stay in a legacy pipeline.
 The full language is in `docs/workflows.md`.

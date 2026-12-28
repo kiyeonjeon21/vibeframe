@@ -4,17 +4,16 @@
  * are tested. A paid job is never sent twice, whatever interrupts it.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { estimateOperation, prepareOperation } from "../../../execution/execute.js";
 import { renderMockPng } from "../../../execution/mock-image.js";
-import { openJobStore } from "../../../jobs/store.js";
-import { createJobEngine } from "../../../runtime/engine.js";
 import { findTake } from "../../../takes/query.js";
 import { createFakeProviderNetwork, falUploads, jsonResponse, type FakeProviderNetwork } from "../../../testing/fake-provider-network.js";
+import { runModelJobAcrossRestart } from "../../../testing/model-job-restart.js";
 import { listJobRecords, readJobRecord, refreshJobRecord } from "../status-jobs.js";
 import { checkModelRequest, executeGenerateModel, type GenerateModelOptions } from "./generate.js";
 import { packGlb, tetrahedron } from "./glb-fixture.js";
@@ -262,36 +261,67 @@ describe("model.generate", () => {
     }
   });
 
-  it("survives a restart without a second submit, and keeps every file", async () => {
-    const stateDir = join(cwd, "state");
-    mkdirSync(stateDir);
-    net.on("GET", HOST, /\/status$/, () => jsonResponse({ status: "IN_PROGRESS" }));
-    const options = { stateDir, concurrency: 1, pollIntervalMs: 1000 };
-    let store = openJobStore(stateDir);
-    let engine = createJobEngine({ store, ...options });
-    const submitted = await engine.submit({ operation: "model.generate", params, cwd, via: "cli" });
-    if (!submitted.ok) throw new Error(submitted.failure.error);
-    await engine.idle();
-    expect(store.getJob(submitted.job.id)?.state).toBe("waiting_external");
-    engine.halt();
-    store.close();
-
-    net.on("GET", HOST, /\/status$/, () => jsonResponse({ status: "COMPLETED" }));
-    net.on("GET", HOST, /\/requests\/[^/]+$/, () => jsonResponse({ rigged_character_glb: file("rigged"), basic_animations: { walking_glb: file("walk"), running_glb: file("run") } }));
-    store = openJobStore(stateDir);
-    engine = createJobEngine({ store, ...options });
-    await engine.recover();
-    for (let i = 0; i < 3; i++) {
-      await engine.tick();
-      await engine.idle();
+  it("prices views and detail from the catalog without a key, and refuses them on a model without them", async () => {
+    delete process.env.FAL_API_KEY;
+    process.env.VIBE_NO_DOTENV = "1";
+    process.env.HOME = cwd;
+    writeFileSync(join(cwd, "back.png"), readFileSync(join(cwd, "robot.png")));
+    const views = { image: "robot.png", back: "back.png" };
+    for (const [asked, usd, model] of [
+      [views, "0.40", "tripo3d/h3.5/multiview-to-3d"],
+      [{ image: "robot.png", detail: true }, "0.65", "tripo3d/h3.5/image-to-3d"],
+      [{ ...views, detail: true }, "0.65", "tripo3d/h3.5/multiview-to-3d"],
+    ] as const) {
+      expect(await estimateOperation({ operation: "model.generate", params: asked }, { cwd, via: "cli" })).toMatchObject({ ok: true, estimate: { model, estimate: { usd, basis: "catalog" } } });
+      expect(await prepareOperation({ operation: "model.generate", params: asked }, { cwd, via: "cli" })).toMatchObject({ ok: false, failure: { code: "API_KEY_MISSING" } });
     }
-    const job = store.getJob(submitted.job.id)!;
+    for (const model of ["trellis", "meshy"]) {
+      for (const asked of [views, { image: "robot.png", detail: true }]) {
+        const refused = await prepareOperation({ operation: "model.generate", params: { ...asked, model } }, { cwd, via: "cli" });
+        expect(refused).toMatchObject({ ok: false, failure: { code: "USAGE_ERROR", error: expect.stringContaining("`--model tripo`") } });
+      }
+    }
+    expect(net.requests).toEqual([]);
+  });
+
+  it("checks every view like the image", async () => {
+    writeFileSync(join(cwd, "notes.png"), "not an image");
+    for (const side of ["back", "left", "right"]) {
+      const prepare = (file: string, via: "cli" | "mcp" = "cli") => prepareOperation({ operation: "model.generate", params: { image: "robot.png", [side]: file } }, { cwd, via });
+      expect(await prepare("missing.png")).toMatchObject({ ok: false, failure: { code: "NOT_FOUND" } });
+      expect(await prepare("notes.png")).toMatchObject({ ok: false, failure: { code: "USAGE_ERROR", error: expect.stringContaining(`as its ${side} image`) } });
+      expect(await prepare("../outside.png", "mcp")).toMatchObject({ ok: false, failure: { error: expect.stringContaining("outside the workspace") } });
+    }
+    expect(net.requests).toEqual([]);
+  });
+
+  it("survives a restart without a second submit, and keeps every file", async () => {
+    const { job, reservedAtSubmit } = await runModelJobAcrossRestart(net, cwd, "model.generate", params, {
+      rigged_character_glb: file("rigged"),
+      basic_animations: { walking_glb: file("walk"), running_glb: file("run") },
+    });
+    expect(reservedAtSubmit).toEqual({ usd: "1.40", state: "reserved" });
     expect(job).toMatchObject({ state: "completed" });
     expect(job.receipt).toMatchObject({ status: "completed", provider: "fal", model: "meshy/v7.5/image-to-3d", inputs: [{ mimeType: "image/png" }] });
     expect(job.receipt!.outputs.map((output) => output.mimeType)).toEqual(["model/gltf-binary", "model/gltf-binary", "model/gltf-binary"]);
     expect(readFileSync(join(cwd, "robot.glb"))).toEqual(GLB);
     expect(submits()).toHaveLength(1);
-    engine.halt();
-    store.close();
+  });
+
+  it("runs several views in detail as one job across a restart, with every view on its receipt and take", async () => {
+    for (const side of ["back", "right"]) writeFileSync(join(cwd, `${side}.png`), renderMockPng({ prompt: side, width: 32, height: 32 }));
+    const several = { image: "robot.png", right: "right.png", back: "back.png", detail: true, output: "robot.glb" };
+    const { job, reservedAtSubmit } = await runModelJobAcrossRestart(net, cwd, "model.generate", several, { model_urls: { glb: file("tripo") } });
+    expect(reservedAtSubmit).toEqual({ usd: "0.65", state: "reserved" });
+    expect(job).toMatchObject({ state: "completed", receipt: { status: "completed", model: "tripo3d/h3.5/multiview-to-3d" } });
+    const order = ["robot.png", "back.png", "right.png"];
+    expect(job.receipt!.inputs.map((input) => basename(input.path))).toEqual(order);
+    expect(job.receipt!.outputs).toHaveLength(1);
+    expect(readFileSync(join(cwd, "robot.glb"))).toEqual(GLB);
+
+    const uploads = await falUploads(net);
+    expect(uploads.map((upload) => upload.bytes)).toEqual(order.map((name) => readFileSync(join(cwd, name))));
+    expect(submits()).toMatchObject([{ path: "/tripo3d/h3.5/multiview-to-3d", body: { image_urls: uploads.map((upload) => upload.url), geometry_quality: "detailed", texture_quality: "detailed" } }]);
+    expect((await takeOf(job.receipt!.takeId)).inputs.map((input) => input.path)).toEqual(order);
   });
 });

@@ -14,6 +14,8 @@ import { IMAGE_GENERATOR_PROVIDERS, LOCAL_IMAGE_PROVIDER, MODEL3D_PROVIDERS, def
 
 import { MODEL_ORIGINS } from "../commands/_shared/model3d/edit.js";
 import { MODEL3D_IMAGE_TYPES } from "../commands/_shared/model3d/jobs.js";
+import { RIG_HEIGHT_M, RIG_NOTE } from "../commands/_shared/model3d/rig.js";
+import { model3dOptionChoices, viewsChoice } from "../commands/generate/model.js";
 import {
   CONTRACT_VERSION,
   isOperationId,
@@ -270,31 +272,46 @@ function modelEdit(): CapabilityDescriptor {
   };
 }
 
+/** The 3D providers with a catalog model of `kind`. */
+function model3dProviders(kind: "model" | "rig", parameters: string[]): ProviderDescriptor[] {
+  return MODEL3D_PROVIDERS.flatMap((id): ProviderDescriptor[] => {
+    const models = listModels({ provider: id, kind });
+    if (models.length === 0) return [];
+    return [
+      {
+        id,
+        mock: false,
+        location: "remote",
+        cost: "paid",
+        models: models.map((m) => ({ id: m.id, label: m.label, aliases: [...(m.aliases ?? [])], status: m.status })),
+        defaultModel: defaultModel(id, kind).id,
+        parameters,
+      },
+    ];
+  });
+}
+
 function modelGenerate(): CapabilityDescriptor {
   return {
     schemaVersion: CONTRACT_VERSION,
     operation: "model.generate",
     capabilityVersion: "1",
     description:
-      "Generate a 3D model (GLB) from one image with a catalog provider. Paid and asynchronous: it runs only as a durable job (vibe job submit), which records a take at submit, polls the provider, and keeps the model in the job's artifact store. A rigged model also has a walking and a running file there.",
+      "Generate a 3D model (GLB) from one image, or from several views of the same object, with a catalog provider. Paid and asynchronous: it runs only as a durable job (vibe job submit), which records a take at submit, polls the provider, and keeps the model in the job's artifact store. A rigged model also has a walking and a running file there.",
     inputMediaTypes: MODEL3D_IMAGE_TYPES,
     outputMediaTypes: [GLB_MIME],
     parameters: params(["image"], {
       provider: { type: "string", enum: [...MODEL3D_PROVIDERS], description: "3D provider. Default: fal." },
-      model: { type: "string", minLength: 1, description: "Catalog model id or alias. Default: the provider's catalog default, the cheapest." },
-      image: { type: "string", minLength: 1, file: "input", description: "Image of one object or character (PNG, JPEG or WebP)." },
+      model: { type: "string", minLength: 1, description: "Catalog model id or alias. Default: the provider's catalog default, the cheapest; with other views or detail, a model that takes them." },
+      image: { type: "string", minLength: 1, file: "input", description: "Image of one object or character (PNG, JPEG or WebP); the front when there are other views." },
+      back: { type: "string", minLength: 1, file: "input", description: `Image of the same object from behind. Only for a model that takes several views (${viewsChoice()} with any number of views).` },
+      left: { type: "string", minLength: 1, file: "input", description: "Image of the same object's left side." },
+      right: { type: "string", minLength: 1, file: "input", description: "Image of the same object's right side." },
       output: { type: "string", minLength: 1, file: "output", description: "Path the model is also copied to (.glb); must not exist yet." },
-      rig: { type: "boolean", description: "Add a humanoid skeleton with walking and running clips. Only for a model that prices it (Meshy)." },
+      rig: { type: "boolean", description: `Add a humanoid skeleton with walking and running clips. Only for a model that prices it (${model3dOptionChoices("rig")}).` },
+      detail: { type: "boolean", description: `Ask for detailed geometry and textures. Only for a model that prices it (${model3dOptionChoices("detail")}).` },
     }),
-    providers: MODEL3D_PROVIDERS.map((id): ProviderDescriptor => ({
-      id,
-      mock: false,
-      location: "remote",
-      cost: "paid",
-      models: listModels({ provider: id, kind: "model" }).map((m) => ({ id: m.id, label: m.label, aliases: [...(m.aliases ?? [])], status: m.status })),
-      defaultModel: defaultModel(id, "model").id,
-      parameters: ["provider", "model", "image", "output", "rig"],
-    })),
+    providers: model3dProviders("model", ["provider", "model", "image", "back", "left", "right", "output", "rig", "detail"]),
     executionMode: "async",
     cost: { kind: "paid", basis: "Catalog list price of the model per generation, with its options, recorded on the take at submit.", unit: "model" },
     location: "remote",
@@ -317,6 +334,33 @@ function modelInspect(): CapabilityDescriptor {
     executionMode: "sync",
     cost: { ...LOCAL_COST, basis: "Runs in this process; no provider or external tool is called." },
     location: "local",
+  };
+}
+
+function modelRig(): CapabilityDescriptor {
+  return {
+    schemaVersion: CONTRACT_VERSION,
+    operation: "model.rig",
+    capabilityVersion: "1",
+    description: `Add a humanoid skeleton with walking and running clips to a 3D model (GLB) of a character, with a catalog provider. ${RIG_NOTE} Paid and asynchronous: it runs only as a durable job (vibe job submit), which records a take at submit, polls the provider, and keeps the rigged model and its walking and running files in the job's artifact store.`,
+    inputMediaTypes: [GLB_MIME],
+    outputMediaTypes: [GLB_MIME],
+    parameters: params(["input"], {
+      provider: { type: "string", enum: [...MODEL3D_PROVIDERS], description: "3D provider. Default: fal." },
+      model: { type: "string", minLength: 1, description: "Catalog id of the rigging model. Default: the provider's catalog default." },
+      input: { type: "string", minLength: 1, file: "input", description: "GLB file of the character, without a skeleton; it is never changed." },
+      output: { type: "string", minLength: 1, file: "output", description: "Path the rigged model is also copied to (.glb); must not exist yet." },
+      height: {
+        type: "number",
+        minimum: 0.001,
+        description: `How tall the character is, in meters. Default: the model's own height; required when that is outside ${RIG_HEIGHT_M.min} to ${RIG_HEIGHT_M.max} m.`,
+      },
+      fingers: { type: "boolean", description: "Give the hands finger bones." },
+    }),
+    providers: model3dProviders("rig", ["provider", "model", "input", "output", "height", "fingers"]),
+    executionMode: "async",
+    cost: { kind: "paid", basis: "Catalog list price of the rigging model per model, recorded on the take at submit.", unit: "model" },
+    location: "remote",
   };
 }
 
@@ -366,6 +410,7 @@ const BUILDERS: Record<OperationId, () => CapabilityDescriptor> = {
   "model.edit": modelEdit,
   "model.generate": modelGenerate,
   "model.inspect": modelInspect,
+  "model.rig": modelRig,
   "video.generate": videoGenerate,
 };
 

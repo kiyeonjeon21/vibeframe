@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { defaultModel, findModel } from "@vibeframe/ai-providers";
+import { defaultModel, findModel, resolveModel3d } from "@vibeframe/ai-providers";
 
 vi.mock("../commands/_shared/image-cost.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../commands/_shared/image-cost.js")>();
@@ -23,9 +23,10 @@ import { expectedVideoCostUsd } from "../commands/_shared/video-jobs.js";
 import { formatUsd, fromEstimatorUsd, isUsdString } from "../policy/money.js";
 import { createFakeProviderNetwork, type FakeProviderNetwork } from "../testing/fake-provider-network.js";
 import { getCapability } from "./capabilities.js";
-import type { CapabilityDescriptor } from "./contract.js";
+import type { CapabilityDescriptor, OperationId } from "./contract.js";
 import { estimateFor } from "./estimate.js";
 import { estimateOperation } from "./execute.js";
+import { modelSelection } from "./model-generate.js";
 import { videoRequestFor } from "./video-generate.js";
 
 let cwd: string;
@@ -84,6 +85,15 @@ describe("estimateFor", () => {
 
     const estimate = await estimateFor(descriptor("video.generate"), "grok", model, params);
     expect(estimate).toEqual({ status: "estimated", usd: formatUsd(fromEstimatorUsd(expected as number)), basis: "catalog", source: `catalog:grok/${model}` });
+  });
+
+  it.each<[OperationId, Record<string, unknown>, string]>([
+    ["model.generate", { image: "a.png", back: "b.png" }, "0.40"],
+    ["model.generate", { image: "a.png", detail: true }, "0.65"],
+    ["model.rig", { input: "a.glb" }, "0.20"],
+  ])("is the catalog price of %s with %j", async (operation, params, usd) => {
+    const model = resolveModel3d("fal", modelSelection(operation, params)).id;
+    expect(await estimateFor(descriptor(operation), "fal", model, params)).toEqual({ status: "estimated", usd, basis: "catalog", source: `catalog:fal/${model}` });
   });
 
   it("is unknown, with no amount, when the catalog has no price", async () => {

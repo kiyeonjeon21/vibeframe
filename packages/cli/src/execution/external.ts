@@ -77,6 +77,7 @@ export async function openExternalJobs(operation: string, provider: string, cwd:
     case "video.generate":
       return openVideoJobs(provider, cwd);
     case "model.generate":
+    case "model.rig":
       return openModelJobs(provider, cwd);
     default:
       throw new Error(`${operation} is not an async operation.`);
