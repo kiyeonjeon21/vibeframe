@@ -261,6 +261,7 @@ function inferType(opt: { flags: string; defaultValue?: unknown }, name: string)
     "<count>",
     "<duration>",
     "<usd>",
+    "<degrees>",
   ];
   if (numericFlags.some((f) => opt.flags.includes(f))) {
     return "number";

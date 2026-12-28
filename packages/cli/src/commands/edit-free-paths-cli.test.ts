@@ -7,10 +7,12 @@
 
 import { describe, expect, it } from "vitest";
 import { execFile, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { asymmetricModel } from "./_shared/model3d/glb-fixture.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CLI = resolve(here, "../../dist/index.js");
@@ -38,7 +40,7 @@ function makeWorkspace(): { cwd: string; env: NodeJS.ProcessEnv } {
   return { cwd, env: { PATH: process.env.PATH ?? "", HOME: home } };
 }
 
-function run(cwd: string, env: NodeJS.ProcessEnv, args: string[]): Promise<Run> {
+function run(cwd: string, env: NodeJS.ProcessEnv, args: string[], stdin?: string): Promise<Run> {
   return new Promise((resolveRun) => {
     const child = execFile(
       process.execPath,
@@ -46,7 +48,7 @@ function run(cwd: string, env: NodeJS.ProcessEnv, args: string[]): Promise<Run> 
       { cwd, env, encoding: "utf-8", timeout: 60_000 },
       (_error, stdout, stderr) => resolveRun({ code: child.exitCode, stdout, stderr })
     );
-    child.stdin?.end();
+    child.stdin?.end(stdin);
   });
 }
 
@@ -109,5 +111,25 @@ describe.skipIf(!hasFfmpeg)("free edit paths write their output in --json mode",
     expect(result.code).toBe(2);
     expect(JSON.parse(result.stderr)).toMatchObject({ code: "USAGE_ERROR" });
     expect(existsSync(join(cwd, "v-upscaled-2x.mp4"))).toBe(false);
+  }, 60_000);
+});
+
+describe("edit model --turn", () => {
+  it("takes the angle as a flag and as a JSON number on stdin, and refuses one that is not a number", async () => {
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), "vibe-edit-turn-")));
+    const env = { PATH: process.env.PATH ?? "", HOME: cwd };
+    writeFileSync(join(cwd, "in.glb"), asymmetricModel());
+    const [flag, stdin, word] = await Promise.all([
+      run(cwd, env, ["edit", "model", "in.glb", "--turn", "90", "-o", "flag.glb"]),
+      run(cwd, env, ["edit", "model", "in.glb", "-o", "stdin.glb", "--stdin"], JSON.stringify({ turn: 90 })),
+      run(cwd, env, ["edit", "model", "in.glb", "--turn", "abc", "-o", "word.glb"]),
+    ]);
+    for (const [label, result] of Object.entries({ flag, stdin })) {
+      expectWritten(result, label);
+      expect(JSON.parse(result.stdout).data).toMatchObject({ before: { size: [3, 2, 1] }, after: { size: [1, 2, 3] } });
+    }
+    expect(word.code).toBe(2);
+    expect(JSON.parse(word.stderr)).toMatchObject({ code: "USAGE_ERROR" });
+    expect(existsSync(join(cwd, "word.glb"))).toBe(false);
   }, 60_000);
 });

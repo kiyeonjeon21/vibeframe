@@ -760,8 +760,8 @@ editCommand
         file,
         output: options.output as string | undefined,
         maxTriangles: options.maxTriangles === undefined ? undefined : Number(options.maxTriangles),
-        // Number("") is 0, a valid turn, so an empty value is refused by name.
-        turn: options.turn === undefined ? undefined : options.turn.trim() === "" ? Number.NaN : Number(options.turn),
+        // Number("") is 0, a valid turn, so an empty value is refused by name. From --stdin it can be a number already.
+        turn: options.turn === undefined ? undefined : String(options.turn).trim() === "" ? Number.NaN : Number(options.turn),
         height: options.height === undefined ? undefined : Number(options.height),
         origin: options.origin as ModelOrigin | undefined,
       };

@@ -82,8 +82,15 @@ Prices are list prices. Commands report `costUsd` as metered usage (tokens, char
 | Provider | Model | ID | Aliases | Status | Price | Notes |
 |---|---|---|---|---|---|---|
 | fal | **TRELLIS** (default) | `fal-ai/trellis` | `trellis` | GA | $0.02 / generation | Quick, cheap draft from one image |
-| fal | Tripo H3.5 | `tripo3d/h3.5/image-to-3d` | `tripo` | GA | $0.4 / generation (standard textures) | Detailed geometry, PBR textures |
+| fal | Tripo H3.5 | `tripo3d/h3.5/image-to-3d` | `tripo` | GA | $0.4 / generation (standard textures; `--detail` +$0.25) | PBR textures; `--detail` asks for detailed geometry and textures |
+| fal | Tripo H3.5 multiview | `tripo3d/h3.5/multiview-to-3d` |  | GA | $0.4 / generation (standard textures, 2 to 4 views; `--detail` +$0.25) | What `tripo` runs when a request has more views than the front |
 | fal | Meshy 7.5 | `meshy/v7.5/image-to-3d` | `meshy` | GA | $1.2 / generation (2K textures; `--rig` +$0.2) | Textured; `--rig` adds a humanoid skeleton with walking and running clips |
+
+### 3D rigging
+
+| Provider | Model | ID | Aliases | Status | Price | Notes |
+|---|---|---|---|---|---|---|
+| fal | **Meshy Rigging** (default) | `fal-ai/meshy/rigging` |  | GA | $0.2 / generation | Adds a humanoid skeleton with walking and running clips to a GLB |
 
 ### Speech
 

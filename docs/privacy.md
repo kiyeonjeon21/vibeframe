@@ -56,8 +56,8 @@ processes that data under its own privacy policy:
 - Google: <https://policies.google.com/privacy>
 - ElevenLabs: <https://elevenlabs.io/privacy>
 
-Seedance and the 3D models on fal, and Kling, accept images only by URL. When you give them a local
-image, VibeFrame uploads it and passes on the link, which anyone who has it can
+Seedance and the 3D models on fal, and Kling, accept files only by URL. When you give them a local
+image, or a 3D model to rig, VibeFrame uploads it and passes on the link, which anyone who has it can
 open. For fal the upload goes to fal's own storage and is set to expire
 after an hour. The model fal makes is at a link too, which anyone who has it can
 open; VibeFrame downloads it and cannot make fal delete it. For Kling it goes to the upload host you configured (ImgBB with

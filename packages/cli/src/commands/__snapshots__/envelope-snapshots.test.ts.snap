@@ -1100,7 +1100,7 @@ exports[`CLI --describe schemas (drift detection) > vibe edit model --describe 1
       },
       "turn": {
         "description": "Turn it about the vertical axis: 90 takes what points to +X to -Z, -90 to +Z",
-        "type": "string",
+        "type": "number",
       },
     },
     "required": [
