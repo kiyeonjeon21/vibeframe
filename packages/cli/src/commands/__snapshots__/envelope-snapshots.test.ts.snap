@@ -1069,7 +1069,7 @@ exports[`CLI --describe schemas (drift detection) > vibe edit jump-cut --describ
 exports[`CLI --describe schemas (drift detection) > vibe edit model --describe 1`] = `
 {
   "cost": "free",
-  "description": "Edit a 3D model (GLB) into a new file: triangle count, height in meters, origin (local, free)",
+  "description": "Edit a 3D model (GLB) into a new file: triangle count, turn, height in meters, origin (local, free)",
   "name": "edit.model",
   "note": "3D model (GLB) edits; free, local, no key.",
   "parameters": {
@@ -1096,6 +1096,10 @@ exports[`CLI --describe schemas (drift detection) > vibe edit model --describe 1
       },
       "output": {
         "description": "Output file path (default: <name>-edited.glb)",
+        "type": "string",
+      },
+      "turn": {
+        "description": "Turn it about the vertical axis: 90 takes what points to +X to -Z, -90 to +Z",
         "type": "string",
       },
     },

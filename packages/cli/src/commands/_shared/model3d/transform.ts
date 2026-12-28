@@ -5,7 +5,21 @@
  * pulls in `sharp`, a native module the CLI does not install.
  */
 
-export { Logger, NodeIO } from "@gltf-transform/core";
-export { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { Logger, NodeIO } from "@gltf-transform/core";
+import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
+import { MeshoptDecoder } from "meshoptimizer";
+
+export { ALL_EXTENSIONS };
 export { simplify, weld } from "@gltf-transform/functions";
-export { MeshoptDecoder, MeshoptSimplifier } from "meshoptimizer";
+export { MeshoptSimplifier } from "meshoptimizer";
+
+export const QUIET = new Logger(Logger.Verbosity.SILENT);
+
+/** A silent GLB reader and writer that knows every extension and reads meshopt compression. */
+export async function glbIo(): Promise<NodeIO> {
+  await MeshoptDecoder.ready;
+  return new NodeIO()
+    .setLogger(QUIET)
+    .registerExtensions(ALL_EXTENSIONS)
+    .registerDependencies({ "meshopt.decoder": MeshoptDecoder });
+}

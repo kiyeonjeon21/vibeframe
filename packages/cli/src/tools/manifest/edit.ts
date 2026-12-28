@@ -453,11 +453,12 @@ export const editModelTool = defineTool({
   title: "Edit 3D Model",
   annotations: { readOnly: false, openWorld: false },
   description:
-    "Edit a 3D model file (GLB) into a new GLB: simplify it to a triangle limit, scale it to a height in meters, and set its origin. Give at least one of maxTriangles, height and origin. Skeletons, clips and textures are kept. Free, local, no key. Run inspect_model first to see its size and triangles.",
+    "Edit a 3D model file (GLB) into a new GLB: simplify it to a triangle limit, turn it about the vertical axis, scale it to a height in meters, and set its origin. Give at least one of maxTriangles, turn, height and origin. Skeletons, clips and textures are kept. Free, local, no key. Run inspect_model first to see its size and triangles.",
   schema: z.object({
     file: z.string().describe("Path of the .glb file; it is never changed."),
     output: z.string().optional().describe("Path of the new .glb file (default: <name>-edited.glb beside the source)"),
     maxTriangles: z.number().int().positive().optional().describe("Simplify until about this many triangles are drawn"),
+    turn: z.number().finite().optional().describe("Turn the model about the vertical axis by this many degrees: 90 takes what points to +X to -Z, -90 to +Z"),
     height: z.number().positive().optional().describe("Scale the whole model to this height in meters"),
     origin: z.enum(MODEL_ORIGINS).optional().describe("ground: centered and standing on y = 0. center: its middle at the origin."),
   }),

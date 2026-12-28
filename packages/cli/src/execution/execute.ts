@@ -708,6 +708,7 @@ async function prepareModelEdit(descriptor: CapabilityDescriptor, params: Params
     file: checked.input,
     output: target.output,
     maxTriangles: params.maxTriangles as number | undefined,
+    turn: params.turn as number | undefined,
     height: params.height as number | undefined,
     origin: params.origin as ModelOrigin | undefined,
   };

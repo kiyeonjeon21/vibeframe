@@ -43,16 +43,16 @@ export interface Model3dFacts {
   externalUris: { count: number; items: string[] };
 }
 
-type Vec3 = [number, number, number];
+export type Vec3 = [number, number, number];
 type Json = Record<string, unknown>;
 /** Column-major, as glTF stores it. */
-type Mat4 = readonly number[];
+export type Mat4 = readonly number[];
 
 const GLB_MAGIC = 0x46546c67;
 const JSON_CHUNK = 0x4e4f534a;
 const BIN_CHUNK = 0x004e4942;
 const FLOAT = 5126;
-const IDENTITY: Mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+export const IDENTITY: Mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 const objects = (value: unknown): Json[] => (Array.isArray(value) ? value.map((v) => (isObject(v) ? v : {})) : []);
@@ -66,7 +66,7 @@ function numbers(value: unknown, length: number): number[] | undefined {
   return Array.isArray(value) && value.length === length && value.every((v) => typeof v === "number") ? (value as number[]) : undefined;
 }
 
-function multiply(a: Mat4, b: Mat4): Mat4 {
+export function multiply(a: Mat4, b: Mat4): Mat4 {
   const out: number[] = [];
   for (let column = 0; column < 4; column++) {
     for (let row = 0; row < 4; row++) {
@@ -78,12 +78,12 @@ function multiply(a: Mat4, b: Mat4): Mat4 {
   return out;
 }
 
-function transform(m: Mat4, [x, y, z]: Vec3): Vec3 {
+export function transform(m: Mat4, [x, y, z]: Vec3): Vec3 {
   return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
 }
 
 /** A node's own matrix, from `matrix` or its translation, rotation (XYZW) and scale. */
-function localMatrix(node: Json): Mat4 {
+export function localMatrix(node: Json): Mat4 {
   const matrix = numbers(node.matrix, 16);
   if (matrix) return matrix;
   const [tx, ty, tz] = numbers(node.translation, 3) ?? [0, 0, 0];
