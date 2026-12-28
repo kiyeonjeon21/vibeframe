@@ -86,16 +86,10 @@ import {
   priceRecord,
   recordUsage,
   withSingleAttempt,
-  type VideoDownload,
-  type VideoGenerator,
-  type VideoJob,
-  type VideoJobState,
   type VideoUsage,
   type ProviderErrorKind,
 } from "@vibeframe/ai-providers";
 
-import { executeVideoGenerate, type VideoGenerateResult } from "../commands/ai-video.js";
-import { openWorkspaceVideoGenerator } from "../commands/_shared/video-jobs.js";
 import { failureFromError, jobError, notFoundError, policyError, providerFailure, routingError, type StructuredError } from "../commands/output.js";
 import { mimeForExtension } from "../execution/artifacts.js";
 import { executionModeOf, getCapability } from "../execution/capabilities.js";
@@ -106,7 +100,6 @@ import {
   prepareOperation,
   receiptAccounting,
   resolveFileParam,
-  takeCommandFor,
   writeRootOf,
   type Outcome,
   type PreparedOperation,
@@ -124,6 +117,7 @@ import {
   type StopReason,
 } from "../execution/outcome.js";
 import { ASPECT_RATIO_TOLERANCE, DURATION_TOLERANCE_SEC } from "../execution/outcome-validate.js";
+import { openExternalJobs, type ExternalFile, type ExternalHandle, type ExternalJobState, type ExternalJobs, type ExternalSubmission } from "../execution/external.js";
 import type { RoutingDecision, RoutingFallbackStep, RoutingRequest } from "../execution/routing.js";
 import { ARTIFACT_INTEGRITY_FAILED, ArtifactIntegrityError, artifactPath, putArtifact, sweepTemp, type ArtifactRef } from "../jobs/artifact-store.js";
 import { ACTIVE_STATES, type JobState } from "../jobs/states.js";
@@ -232,7 +226,7 @@ export interface JobEngineHooks {
   /** A sync job moved to running and is about to run. */
   beforeRun?(job: Job): void | Promise<void>;
   /** The provider accepted an async job; its handle is not persisted yet. */
-  onAccepted?(job: Job, handle: VideoJob): void | Promise<void>;
+  onAccepted?(job: Job, handle: ExternalHandle): void | Promise<void>;
 }
 
 export interface JobEngineOptions {
@@ -248,11 +242,6 @@ export interface JobEngineOptions {
   localConcurrency?: number;
   /** How often the runtime ticks the engine (and so polls waiting jobs). */
   pollIntervalMs: number;
-  /**
-   * Open a provider for a job's poll or cancel. `cwd` is the job's
-   * workspace: its key, not the runtime's, is the one used.
-   */
-  openGenerator?: (provider: string, cwd: string) => Promise<VideoGenerator>;
   now?: () => Date;
   hooks?: JobEngineHooks;
   log?: (message: string) => void;
@@ -675,7 +664,6 @@ class Engine implements JobEngine {
   readonly pollIntervalMs: number;
   private readonly store: JobStore;
   private readonly stateDir: string;
-  private readonly openGenerator: (provider: string, cwd: string) => Promise<VideoGenerator>;
   private readonly now: () => Date;
   private readonly hooks: JobEngineHooks;
   private readonly log: (message: string) => void;
@@ -700,7 +688,6 @@ class Engine implements JobEngine {
     }
     this.localConcurrency = localConcurrency;
     this.pollIntervalMs = options.pollIntervalMs;
-    this.openGenerator = options.openGenerator ?? openWorkspaceVideoGenerator;
     this.now = options.now ?? (() => new Date());
     this.hooks = options.hooks ?? {};
     this.log = options.log ?? (() => undefined);
@@ -949,10 +936,10 @@ class Engine implements JobEngine {
     let cancelProblem = "the job has no stored provider handle";
     if (handle) {
       try {
-        const generator = await this.openGenerator(handle.provider, job.request.cwd);
+        const jobs = await openExternalJobs(job.operation, handle.provider, job.request.cwd);
         this.check();
-        if (generator.cancelVideoJob) {
-          await generator.cancelVideoJob(handle);
+        if (jobs.cancel) {
+          await jobs.cancel(handle);
           this.check();
           const current = this.require(job.id);
           if (current.state === "waiting_external") {
@@ -1538,7 +1525,7 @@ class Engine implements JobEngine {
     const id = queued.id;
     // Persisted before the provider is called: a crash from here on is an unknown submit, never a resubmit.
     const job = this.store.transition(id, "submitting", {}, "submitting to the provider");
-    const { operation, cwd, via } = job.request;
+    const { operation } = job.request;
     // Decided again at dispatch: a policy changed since submit refuses here, before any provider request.
     const prepared = await this.prepareAttempt(job, job.attempts, triedProviders(job));
     this.check();
@@ -1566,26 +1553,21 @@ class Engine implements JobEngine {
     }
     const plan = prepared.plan;
 
-    let accepted: VideoJob | undefined;
-    let result: VideoGenerateResult | undefined;
+    let accepted: ExternalHandle | undefined;
+    let result: ExternalSubmission | undefined;
     let thrown: unknown;
     try {
       result = await withSingleAttempt(() =>
-        executeVideoGenerate({
-          ...plan.options,
-          wait: false,
-          take: plan.options.take ?? { via, command: takeCommandFor(via, "job submit", "job_submit"), cwd },
-          onSubmitted: async (handle) => {
-            accepted = handle;
-            await this.hooks.onAccepted?.(this.require(id), handle);
-            this.check();
-            this.store.transition(
-              id,
-              "waiting_external",
-              { external: { provider: handle.provider, id: handle.id, handle } },
-              "the provider accepted the job",
-            );
-          },
+        plan.submit(async (handle) => {
+          accepted = handle;
+          await this.hooks.onAccepted?.(this.require(id), handle);
+          this.check();
+          this.store.transition(
+            id,
+            "waiting_external",
+            { external: { provider: handle.provider, id: handle.id, handle }, inputs: plan.inputs },
+            "the provider accepted the job",
+          );
         }),
       );
     } catch (error) {
@@ -1610,6 +1592,7 @@ class Engine implements JobEngine {
         {
           error: mayHaveBilled(id, accepted.provider, `the job id ${accepted.id} could not be stored: ${detail}`),
           external: { provider: accepted.provider, id: accepted.id, handle: accepted },
+          inputs: plan.inputs,
           cost: unknownCost,
         },
         "the provider accepted the job but its handle was not stored",
@@ -1635,7 +1618,7 @@ class Engine implements JobEngine {
     if (current.request.outcome) {
       // The provider refused the request: nothing was billed, and the loop decides what follows.
       const error: JobError = { code: providerFailure(detail, kind).code, message: detail, kind };
-      const receipt = await this.failedAttemptReceipt(current, { provider: plan.provider, model: plan.model, inputs: [], outputs: [], cost: NO_CHARGE, error });
+      const receipt = await this.failedAttemptReceipt(current, { provider: plan.provider, model: plan.model, inputs: plan.inputs, outputs: [], cost: NO_CHARGE, error });
       this.check();
       await this.afterAttempt(current, { receipt, budget: { release: true }, patch: { cost: NO_CHARGE }, ambiguous: false, done: "the provider refused the request", failed: "the provider refused the request" });
       return;
@@ -1668,12 +1651,11 @@ class Engine implements JobEngine {
     const job = this.require(jobId);
     const handle = job.external?.handle;
     if (!handle) return;
-    let generator: VideoGenerator;
-    let state: VideoJobState;
+    let state: ExternalJobState;
     try {
-      generator = await this.openGenerator(handle.provider, job.request.cwd);
+      const jobs = await openExternalJobs(job.operation, handle.provider, job.request.cwd);
       this.check();
-      state = await generator.getVideoJob(handle);
+      state = await jobs.poll(handle);
     } catch (error) {
       if (error instanceof Halted) throw error;
       this.notePollError(job, error);
@@ -1682,7 +1664,7 @@ class Engine implements JobEngine {
     this.check();
     this.pollErrors.delete(jobId);
     const current = this.require(jobId);
-    if (state.status === "completed") return this.collect(current, generator, state);
+    if (state.status === "completed") return this.collect(current, state);
     if (state.status === "failed") return this.finishExternal(current, "failed", state);
     if (state.status === "cancelled") return this.finishExternal(current, "cancelled", state);
   }
@@ -1698,11 +1680,11 @@ class Engine implements JobEngine {
   }
 
   /** Take a reported charge the first time it is seen: store it, then meter it once. */
-  private newUsage(job: Job, state: VideoJobState): VideoUsage | undefined {
+  private newUsage(job: Job, state: ExternalJobState): VideoUsage | undefined {
     return state.usage && !job.usage ? state.usage : undefined;
   }
 
-  private async finishExternal(job: Job, to: "failed" | "cancelled", state: VideoJobState): Promise<void> {
+  private async finishExternal(job: Job, to: "failed" | "cancelled", state: ExternalJobState): Promise<void> {
     const usage = this.newUsage(job, state);
     const target: JobState = to === "cancelled" && job.state === "collecting" ? "failed" : to;
     const message = state.error?.message ?? (to === "cancelled" ? "The provider cancelled the job." : "The provider job failed.");
@@ -1729,7 +1711,7 @@ class Engine implements JobEngine {
       const receipt = await this.failedAttemptReceipt(current, {
         provider: job.provider,
         model: job.model,
-        inputs: [],
+        inputs: job.inputs ?? [],
         outputs: [],
         cost: charged ?? NO_CHARGE,
         error: patch.error ?? { code: PROVIDER_JOB_FAILED, message },
@@ -1743,7 +1725,7 @@ class Engine implements JobEngine {
     await this.settleTake(done, "failed", undefined, usage, message);
   }
 
-  private async collect(job: Job, generator: VideoGenerator, state: VideoJobState): Promise<void> {
+  private async collect(job: Job, state: ExternalJobState): Promise<void> {
     const id = job.id;
     const handle = job.external!.handle!;
     const usage = this.newUsage(job, state);
@@ -1757,9 +1739,10 @@ class Engine implements JobEngine {
     }
     if (usage) recordUsage(usage);
 
-    let download: VideoDownload;
+    let files: ExternalFile[];
     try {
-      download = generator.fetchVideo ? await generator.fetchVideo(handle, state) : { bytes: await generator.downloadVideo(handle, state) };
+      files = await state.download();
+      if (files.length === 0) throw new Error(`${handle.provider} returned no file`);
     } catch (error) {
       this.check();
       // A transient failure stays in collecting: the next tick polls and downloads again.
@@ -1781,26 +1764,32 @@ class Engine implements JobEngine {
     const output = typeof params.output === "string" ? resolve(job.request.cwd, params.output) : undefined;
     const ctx: ExecutionContext = { cwd: job.request.cwd, via: job.request.via, stateDir: this.stateDir, allowedRoots: this.allowedRoots };
     const outputMime = output ? mimeForExtension(output) : undefined;
-    let ref: ArtifactRef;
+    // The main file first: it goes to the requested output; the others stay in the artifact store.
+    const refs: ArtifactRef[] = [];
     try {
-      ref = await putArtifact(this.stateDir, download.bytes, {
-        declaredBytes: download.declaredBytes,
-        declaredSha256: download.declaredSha256,
-        mimeType: outputMime ?? "video/mp4",
-      });
+      for (const [index, file] of files.entries()) {
+        refs.push(
+          await putArtifact(this.stateDir, file.bytes, {
+            declaredBytes: file.declaredBytes,
+            declaredSha256: file.declaredSha256,
+            mimeType: (index === 0 ? outputMime : undefined) ?? file.mimeType,
+          }),
+        );
+      }
     } catch (error) {
       if (!(error instanceof ArtifactIntegrityError)) throw error;
       this.check();
       this.store.transition(
         id,
         "failed",
-        { error: { code: ARTIFACT_INTEGRITY_FAILED, message: `${error.message}. Nothing was stored; \`vibe job retry ${id}\` downloads again without submitting.` } },
+        { error: { code: ARTIFACT_INTEGRITY_FAILED, message: `${error.message}. The result was not delivered; \`vibe job retry ${id}\` downloads again without submitting.` } },
         "the download failed verification",
       );
       return;
     }
     this.check();
-    const stored: JobArtifact = { hash: { algorithm: "sha256", value: ref.sha256 }, bytes: ref.bytes, mimeType: ref.mimeType, path: ref.path, storePath: ref.path };
+    const [ref] = refs;
+    const artifacts = refs.map((r): JobArtifact => ({ hash: { algorithm: "sha256", value: r.sha256 }, bytes: r.bytes, mimeType: r.mimeType, path: r.path, storePath: r.path }));
 
     let delivered = ref.path;
     if (output) {
@@ -1810,12 +1799,13 @@ class Engine implements JobEngine {
         this.store.transition(
           id,
           "failed",
-          { error: { code: OUTPUT_DELIVERY_FAILED, message: `${problem} The verified artifact is kept at ${ref.path}.` }, artifacts: [stored] },
+          { error: { code: OUTPUT_DELIVERY_FAILED, message: `${problem} The verified artifact is kept at ${ref.path}.` }, artifacts },
           "the output could not be written",
         );
         return;
       }
       delivered = output;
+      artifacts[0].path = delivered;
     }
 
     await this.settleTake(job, "completed", delivered, job.usage ?? state.usage);
@@ -1826,8 +1816,8 @@ class Engine implements JobEngine {
     const outcome: Outcome = {
       provider: handle.provider,
       model: handle.model,
-      inputs: [],
-      outputs: [{ path: delivered, mimeType: outputMime ?? ref.mimeType }],
+      inputs: job.inputs ?? [],
+      outputs: artifacts.map(({ path, mimeType }) => ({ path, mimeType })),
       cost: await this.costOf(this.require(id)),
       ...(job.takeId ? { takeId: job.takeId } : {}),
     };
@@ -1837,7 +1827,6 @@ class Engine implements JobEngine {
     // The provider produced the result, so it billed it, whether or not the result passes validation.
     const budget = receipt.status === "completed" ? settleFinished(current, receipt.cost) : settleUnfinished(current, receipt.cost, true);
     receipt = withAccounting(receipt, accountingFor(current, receipt.cost, budget));
-    const artifacts: JobArtifact[] = [{ ...stored, path: delivered }];
     if (current.request.outcome) {
       // The provider produced it and billed it: settled as above, and the loop decides what follows.
       await this.afterAttempt(current, {
@@ -2028,13 +2017,13 @@ class Engine implements JobEngine {
   private async cancelExternal(job: Job): Promise<EngineResult<{ job: Job }>> {
     const handle = job.external?.handle;
     if (!handle) return this.cancelFailed(job, "CANCEL_FAILED", "the job has no stored provider handle");
-    let generator: VideoGenerator;
+    let jobs: ExternalJobs;
     try {
-      generator = await this.openGenerator(handle.provider, job.request.cwd);
+      jobs = await openExternalJobs(job.operation, handle.provider, job.request.cwd);
     } catch (error) {
       return this.cancelFailed(job, "CANCEL_FAILED", messageOf(error));
     }
-    if (!generator.cancelVideoJob) {
+    if (!jobs.cancel) {
       return this.cancelFailed(
         job,
         "CANCEL_NOT_SUPPORTED",
@@ -2042,7 +2031,7 @@ class Engine implements JobEngine {
       );
     }
     try {
-      await generator.cancelVideoJob(handle);
+      await jobs.cancel(handle);
     } catch (error) {
       this.check();
       return this.cancelFailed(job, "CANCEL_REFUSED", `${handle.provider} did not cancel job ${handle.id}: ${messageOf(error)}`, isProviderError(error) ? error.kind : undefined);

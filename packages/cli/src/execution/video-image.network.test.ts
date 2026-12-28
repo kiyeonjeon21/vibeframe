@@ -2,11 +2,13 @@
  * video.generate's image input on a real provider, on the fake provider
  * network (only `fetch` is faked): a durable job submits image-to-video
  * with the image file inlined as the first frame, and the take records the
- * image as an input. A text-only request still goes to text-to-video. An
+ * image as an input. The receipt lists the image as it was sent, even when
+ * the file changed before the job finished. A text-only request still goes to text-to-video. An
  * image an agent names outside its workspace, or one that is not an image
  * by its content, is refused before any request and creates no job.
  */
 
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -76,6 +78,34 @@ describe("video.generate with an image on a catalog provider", () => {
 
     const take = (await findTake(job.takeId!, { cwd: project }))!.take;
     expect(take.inputs).toEqual([expect.objectContaining({ role: "image", path: join(project, "frame.png") })]);
+  });
+
+  it("lists the image that was sent in the receipt, even when the file changed before the job finished", async () => {
+    simulateAsyncVideoProvider(net, { pollsUntilDone: 1 });
+    const sent = readFileSync(join(project, "frame.png"));
+    const submitted = await engine.submit({ operation: "video.generate", params: { provider: "runway", prompt: "x", image: "frame.png", duration: 5 }, cwd: project, via: "cli" });
+    if (!submitted.ok) throw new Error(`${submitted.failure.code}: ${submitted.failure.error}`);
+    await engine.idle();
+    writeFileSync(join(project, "frame.png"), renderMockPng({ prompt: "another frame", width: 64, height: 36 }));
+
+    for (let i = 0; i < 3; i++) {
+      await engine.tick();
+      await engine.idle();
+    }
+    const { state, receipt } = store.getJob(submitted.job.id)!;
+    expect(state).toBe("completed");
+    expect(receipt?.inputs).toEqual([
+      {
+        role: "input",
+        path: join(project, "frame.png"),
+        hash: { algorithm: "sha256", value: createHash("sha256").update(sent).digest("hex") },
+        bytes: sent.length,
+        mediaType: "image",
+        mimeType: "image/png",
+        width: 32,
+        height: 18,
+      },
+    ]);
   });
 
   it("submits text-to-video when the request has no image", async () => {

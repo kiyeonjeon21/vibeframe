@@ -42,7 +42,7 @@ import { openJobStore, type JobStore, type JobVia } from "../jobs/store.js";
 import { collectSecrets, createRedactor } from "../utils/redact.js";
 import { createWorkflowOrchestrator, type WorkflowOrchestrator } from "../workflow/orchestrator.js";
 import { probeNonce } from "./client.js";
-import { createJobEngine, type JobEngine, type JobEngineHooks, type JobEngineOptions, type RecoveryReport } from "./engine.js";
+import { createJobEngine, type JobEngine, type JobEngineHooks, type RecoveryReport } from "./engine.js";
 import { detectLocalResources, resolveLocalConcurrency, type LocalConcurrency, type LocalResources } from "./local-resources.js";
 import type { CapabilitiesResult, PingResult, RuntimeMethod } from "./protocol.js";
 import { startRuntimeServer, type HandlerResult, type RuntimeServer } from "./server.js";
@@ -57,7 +57,6 @@ export interface StartRuntimeOptions {
   localConcurrency?: number;
   /** How often the engine ticks: starts queued jobs and polls waiting ones. */
   pollIntervalMs?: number;
-  openGenerator?: JobEngineOptions["openGenerator"];
   now?: () => Date;
   hooks?: JobEngineHooks;
   log?: (message: string) => void;
@@ -258,7 +257,6 @@ export async function startRuntime(options: StartRuntimeOptions = {}): Promise<R
       concurrency,
       localConcurrency: localConcurrency.limit,
       pollIntervalMs,
-      openGenerator: options.openGenerator,
       now: options.now,
       hooks: options.hooks,
       log,
