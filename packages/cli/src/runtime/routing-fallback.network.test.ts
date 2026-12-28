@@ -75,8 +75,9 @@ beforeEach(() => {
   engine = createJobEngine({ store, stateDir, concurrency: 4, pollIntervalMs: 1000 });
 });
 
-afterEach(() => {
+afterEach(async () => {
   engine.halt();
+  await engine.idle();
   store.close();
   net.uninstall();
   process.env = { ...savedEnv };

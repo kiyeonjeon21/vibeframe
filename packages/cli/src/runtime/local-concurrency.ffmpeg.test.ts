@@ -50,9 +50,10 @@ beforeEach(() => {
   store = openJobStore(stateDir);
 });
 
-afterEach(() => {
+afterEach(async () => {
   if (!root) return;
   engine?.halt();
+  await engine?.idle();
   store.close();
   net.uninstall();
   process.env = { ...savedEnv };
