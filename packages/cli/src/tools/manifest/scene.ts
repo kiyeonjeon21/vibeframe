@@ -221,7 +221,7 @@ const sceneAddSchema = z.object({
     .string()
     .optional()
     .describe(
-      "Path of a .stage.json file: a 3D shot (GLB models, camera keys, lights) that fills the scene instead of the preset. Local and free. The format: https://github.com/kiyeonjeon21/vibeframe/blob/main/docs/stage.md"
+      "Path of a .stage.json file: a 3D shot (GLB models, camera keys, lights, sky, film look) that fills the scene instead of the preset. Local and free. The format: https://github.com/kiyeonjeon21/vibeframe/blob/main/docs/stage.md"
     ),
   force: z.boolean().optional().describe("Overwrite an existing compositions/scene-<id>.html."),
 });

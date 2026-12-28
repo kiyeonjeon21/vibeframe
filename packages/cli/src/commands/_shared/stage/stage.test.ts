@@ -35,14 +35,20 @@ async function problem(stage: unknown): Promise<string> {
 }
 
 describe("readStage", () => {
-  it("accepts the example in docs/stage.md", async () => {
-    const example = readFileSync(new URL("../../../../../../docs/stage.md", import.meta.url), "utf-8").match(/```json\n([\s\S]*?)```/)![1];
+  it("accepts the examples in docs/stage.md", async () => {
+    const [example, evening] = [...readFileSync(new URL("../../../../../../docs/stage.md", import.meta.url), "utf-8").matchAll(/```json\n([\s\S]*?)```/g)].map((match) => match[1]);
     expect(await readStage(save(example))).toMatchObject({ success: true });
+    expect(await readStage(save({ ...shot(), ...JSON.parse(evening) }))).toMatchObject({ success: true });
   });
 
   it.each([
     ["not JSON", "{", /not JSON/],
-    ["an unknown member", { ...shot(), fog: 1 }, /fog/],
+    ["an unknown member", { ...shot(), mist: 1 }, /mist/],
+    ["an environment that is both a sky and a picture", { ...shot(), environment: { src: "a.hdr", sky: { top: "#000000", horizon: "#ffffff" } } }, /environment: give either sky or src/],
+    ["an environment that is neither", { ...shot(), environment: { intensity: 2 } }, /environment: give either sky or src/],
+    ["a turned sky", { ...shot(), environment: { rotation: 9, sky: { top: "#000000", horizon: "#ffffff" } } }, /a sky has toward/],
+    ["ambient beside an environment", { ...shot(), ambient: 1, environment: { sky: { top: "#000000", horizon: "#ffffff" } } }, /use environment\.intensity/],
+    ["more passes than the limit", { ...shot(), look: { samples: 1000 } }, /look\.samples/],
     ["another version", { ...shot(), version: "1" }, /version/],
     ["keys out of order", { ...shot(), camera: [{ time: 1, position: [0, 0, 1], target: [0, 0, 0] }, { time: 1, position: [0, 0, 2], target: [0, 0, 0] }] }, /camera: each key's time must be later/],
     ["a color name", { ...shot(), background: "red" }, /background: must be a color like/],
@@ -75,6 +81,25 @@ describe("prepareStage", () => {
     writeFileSync(join(dir, "outside.glb"), packGlb({ ...json, images: [{ uri: "skin.png" }] }, bin));
     expect(await problem({ ...shot(), models: [{ src: "outside.glb" }] })).toMatch(/skin\.png/);
     expect(existsSync(join(project, "assets"))).toBe(false);
+  });
+});
+
+describe("a stage's environment picture", () => {
+  const lit = (src: string) => ({ ...shot(), environment: { src } });
+
+  it("is copied beside the models under its content's name", async () => {
+    writeFileSync(join(dir, "Dusk Alley.hdr"), "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n\x01\x01\x01\x80");
+    const prepared = await prepareStage(save(lit("Dusk Alley.hdr")), project);
+    if (!prepared.success) throw new Error(prepared.error);
+    expect(prepared.warnings).toContainEqual(expect.stringMatching(/32 times.*--gpu/));
+    expect(prepared.stage.environment?.src).toMatch(/^assets\/environments\/dusk-alley-[0-9a-f]{12}\.hdr$/);
+  });
+
+  it("is refused when it is missing, a URL, or another format", async () => {
+    writeFileSync(join(dir, "sky.hdr"), "\x89PNG");
+    expect(await problem(lit("none.hdr"))).toMatch(/environment\.src: File not found/);
+    expect(await problem(lit("https://example.com/a.hdr"))).toMatch(/relative to the stage file/);
+    expect(await problem(lit("sky.hdr"))).toMatch(/not a Radiance \.hdr picture/);
   });
 });
 

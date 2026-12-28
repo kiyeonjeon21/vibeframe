@@ -1,13 +1,13 @@
 ---
 type: Guide
 title: "3D Stages"
-description: "Describing a 3D shot as a .stage.json file (GLB models, camera keys, lights) and rendering it as a scene of a VibeFrame project."
+description: "Describing a 3D shot as a .stage.json file (GLB models, camera keys, lights, sky and film look) and rendering it as a scene of a VibeFrame project."
 tags: [3d, stage, scene, render]
 ---
 
 # 3D Stages
 
-A stage is one 3D shot written as a JSON file: which models are in it, where they stand, how the camera moves, and the lights.
+A stage is one 3D shot written as a JSON file: which models are in it, where they stand, how the camera moves, the lights, what is around them, and how it is filmed.
 `vibe scene add --stage` turns it into a scene of a project, and `vibe render` draws it with the other scenes.
 It is free, needs no key, and works offline after the project is set up.
 
@@ -55,12 +55,15 @@ An unknown member is refused.
 | --- | --- |
 | `version` | `"0"`. |
 | `duration` | The shot's length in seconds. `--duration` or a longer narration can make the scene longer; the last camera key then holds. |
-| `background` | The color behind everything. |
-| `ambient` | The strength of a soft light from all around. Default 0.4. |
+| `background` | The color behind everything. With an `environment`, it is shown instead of the sky, which still gives the light. |
+| `ambient` | The strength of a soft light from all around, for a stage without an `environment`. Default 0.4. |
+| `environment` | A sky or a panorama around everything. See below. |
+| `fog` | Air that hides what is far away: `density` (0.01 to 0.05 suits a street) and optionally a `color`, by default the horizon's. |
+| `look` | How the shot is filmed. See below. |
 | `ground` | A flat floor at y = 0 that shows shadows, with a `color` and a `radius` (default 50). No floor without it. |
 | `models` | One to 100 models. |
 | `camera` | One or more camera keys. |
-| `lights` | Up to 16 lights. Default: one directional light with a shadow. |
+| `lights` | Up to 16 lights. Default: one directional light with a shadow, or none when there is an `environment`. |
 
 ### Models
 
@@ -86,11 +89,56 @@ The camera moves from one key to the next and holds the first and the last.
 - `point`: a lamp at `position`, which gets weaker with distance and casts no shadow.
 
 Both take a `color` and an `intensity`.
+A directional light also takes an `angle`, its width in the sky in degrees: a wider light has softer shadows.
+It needs an `environment` or a `look`.
+
+### Environment
+
+The environment is the backdrop, what surfaces mirror, and the light from all sides, in one.
+Its light casts shadows, so a narrow street or the space under a table is dark by itself.
+
+| Member | Meaning |
+| --- | --- |
+| `sky` | A gradient: `top` and `horizon` colors, and optionally a `glow` color around the direction `toward` (default `[0, 0.1, -1]`). |
+| `src` | Instead of `sky`: an equirectangular `.hdr` picture, relative to the stage file. [Poly Haven](https://polyhaven.com/hdris) has many that are free to use. |
+| `rotation` | Degrees the picture is turned. |
+| `intensity` | The strength of its light. Default 1. |
+| `reflections` | How much of it surfaces mirror, 0 to 1. Default 1. Lower it for a place where buildings hide most of the sky. |
+
+### Look
+
+With a `look` or an `environment`, each frame is drawn many times and averaged, as a film camera gathers light.
+Smooth edges, soft shadows, a blurred background and motion blur all come from that.
+
+| Member | Meaning |
+| --- | --- |
+| `samples` | How many times each frame is drawn, 1 to 256. Default 32. Strong blur needs 64 or more. |
+| `exposure` | Brightness. Default 1. |
+| `contrast` | 0 to 1. Default 0.5. |
+| `focus` | Blurs what is nearer or farther than `distance` meters, by default the distance to the camera's `target`. `aperture` is the width of the lens in meters: 0.01 is slight, 0.05 is strong. |
+| `shutter` | Seconds the shutter is open. 0.02 is the blur of a film camera at 24 frames a second. |
+| `bloom`, `vignette`, `grain` | Glow around bright things, darker corners, and film grain, 0 to 1. Default 0. |
+
+An evening street:
+
+```json
+{
+  "environment": {
+    "sky": { "top": "#26345a", "horizon": "#6d5a7c", "glow": "#e08850", "toward": [0, 0.1, -1] },
+    "intensity": 2,
+    "reflections": 0.3
+  },
+  "fog": { "density": 0.012 },
+  "look": { "samples": 64, "exposure": 1.8, "bloom": 0.2, "focus": { "aperture": 0.02 }, "shutter": 0.02 }
+}
+```
 
 ## Rendering
 
 - Without `--gpu` the frames are drawn in software, which gives the same frames each time on one computer and is slow for 3D.
 - `vibe render --gpu` uses this computer's GPU when Chrome can. On an Apple M4 it made a 4 second 1080p project in 10 seconds instead of 47. The pixels differ slightly from the software ones.
+- `samples` sets the time of a render. On an Apple M4 with `--gpu`, one second (30 frames, 1080p) of a street with 360,000 triangles took 4 seconds at 1 sample, 22 at 32 and 43 at 64. Use `--gpu` for these stages.
+- The preview draws at most 8 samples, so it is rougher than the render.
 - A render fails when a stage cannot load, instead of giving a video with a blank scene.
 - Chrome keeps at most 16 3D canvases, so keep a project to 16 stage scenes.
 - A stage fills the scene. It replaces the style preset, and cannot be combined with `--visuals` or `--lottie`. `--headline`, `--kicker` and narration work.
