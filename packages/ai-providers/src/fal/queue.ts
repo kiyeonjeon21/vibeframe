@@ -132,5 +132,7 @@ function dataUriToBlob(value: string): Blob | undefined {
   if (!match) return undefined;
   const [, type = "application/octet-stream", base64, payload] = match;
   const bytes = base64 ? Buffer.from(payload, "base64") : Buffer.from(decodeURIComponent(payload), "utf-8");
+  // fal's client names an upload after its MIME type, which makes a GLB a `.gltf`.
+  if (type === "model/gltf-binary") return new File([new Uint8Array(bytes)], "model.glb", { type });
   return new Blob([new Uint8Array(bytes)], { type });
 }

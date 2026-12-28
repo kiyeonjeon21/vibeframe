@@ -5,7 +5,7 @@
 
 import type { Command } from "commander";
 import chalk from "chalk";
-import { listModels } from "@vibeframe/ai-providers";
+import { listModel3dChoices } from "@vibeframe/ai-providers";
 import { hasConfiguredApiKey, requireApiKey } from "../../utils/api-key.js";
 import { exitWithError, failureFromError, isJsonMode, outputSuccess, spinner as createSpinner } from "../output.js";
 import { rejectControlChars, validateOutputPath } from "../validate.js";
@@ -15,7 +15,7 @@ import { MODEL3D_PROVIDER_ENV, MODEL3D_PROVIDER_LABELS } from "../_shared/model3
 
 /** The models with their list price, for help text: "trellis $0.02 (default), tripo $0.4, ...". */
 export function model3dChoices(): string {
-  return listModels({ kind: "model" })
+  return listModel3dChoices()
     .map((m) => `${m.aliases?.[0] ?? m.id} $${m.price?.usd}${m.default ? " (default)" : ""}`)
     .join(", ");
 }

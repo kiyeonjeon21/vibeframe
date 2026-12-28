@@ -73,6 +73,8 @@ describe("FalQueue", () => {
     expect(await queue.publicUrl("data:image/png;base64,iVBORw0KGgo=")).toBe("https://fal.storage/a.png");
     const initiate = net.requests.find((r) => r.host === "rest.fal.ai")!;
     expect(JSON.stringify(initiate.headers)).toContain("3600");
+    await queue.publicUrl("data:model/gltf-binary;base64,Z2xURg==");
+    expect(net.to("rest.fal.ai")[1].body).toEqual({ content_type: "model/gltf-binary", file_name: "model.glb" });
 
     net.on("POST", "rest.fal.ai", /initiate$/, () => jsonResponse({ detail: "Invalid API key" }, 401));
     await expect(queue.publicUrl("data:image/png;base64,iVBORw0KGgo=")).rejects.toMatchObject({ kind: "auth", status: 401 });

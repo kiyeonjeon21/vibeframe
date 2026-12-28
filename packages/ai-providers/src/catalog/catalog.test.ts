@@ -57,6 +57,18 @@ describe("model catalog", () => {
     expect(listModels({ kind: "transcription" }).map((m) => m.id)).toEqual(["scribe_v2", "whisper-1"]);
   });
 
+  it("points every several-views endpoint at a model of the same provider, and gives it no alias", () => {
+    const variants = MODEL_CATALOG.filter((m) => m.viewsOf);
+    expect(variants.map((m) => m.id)).toEqual(["tripo3d/h3.5/multiview-to-3d"]);
+    for (const m of variants) {
+      expect(m.aliases, m.id).toBeUndefined();
+      expect(findModel(m.provider, m.kind, m.viewsOf)?.viewsOf, m.id).toBeUndefined();
+    }
+    expect(findModel("fal", "model", "tripo")?.id).toBe("tripo3d/h3.5/image-to-3d");
+    expect(modelAliases("fal", "model")).toEqual(["trellis", "tripo", "meshy"]);
+    expect(findModel("fal", "model", "fal-ai/meshy/rigging")).toBeUndefined();
+  });
+
   it("describes and checks a model's accepted lengths", () => {
     const four = findModel("kling", "video", "4.0")!;
     const v26 = findModel("kling", "video", "v2.6")!;
