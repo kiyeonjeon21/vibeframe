@@ -36,9 +36,10 @@ async function problem(stage: unknown): Promise<string> {
 
 describe("readStage", () => {
   it("accepts the examples in docs/stage.md", async () => {
-    const [example, evening] = [...readFileSync(new URL("../../../../../../docs/stage.md", import.meta.url), "utf-8").matchAll(/```json\n([\s\S]*?)```/g)].map((match) => match[1]);
+    const [example, evening, wet] = [...readFileSync(new URL("../../../../../../docs/stage.md", import.meta.url), "utf-8").matchAll(/```json\n([\s\S]*?)```/g)].map((match) => match[1]);
     expect(await readStage(save(example))).toMatchObject({ success: true });
     expect(await readStage(save({ ...shot(), ...JSON.parse(evening) }))).toMatchObject({ success: true });
+    expect(await readStage(save({ ...shot(), ...JSON.parse(evening), ...JSON.parse(wet) }))).toMatchObject({ success: true });
   });
 
   it.each([
@@ -48,6 +49,9 @@ describe("readStage", () => {
     ["an environment that is neither", { ...shot(), environment: { intensity: 2 } }, /environment: give either sky or src/],
     ["a turned sky", { ...shot(), environment: { rotation: 9, sky: { top: "#000000", horizon: "#ffffff" } } }, /a sky has toward/],
     ["ambient beside an environment", { ...shot(), ambient: 1, environment: { sky: { top: "#000000", horizon: "#ffffff" } } }, /use environment\.intensity/],
+    ["a wet floor on a stage that is drawn once", { ...shot(), ground: { wetness: 0.5 } }, /ground\.wetness needs an environment or a look/],
+    ["a tile without a picture", { ...shot(), ground: { tile: { size: 2 } } }, /ground\.tile: give at least one/],
+    ["a spotlight that points nowhere", { ...shot(), lights: [{ type: "spot", position: [0, 3, 0] }] }, /lights\.0\.target/],
     ["more passes than the limit", { ...shot(), look: { samples: 1000 } }, /look\.samples/],
     ["another version", { ...shot(), version: "1" }, /version/],
     ["keys out of order", { ...shot(), camera: [{ time: 1, position: [0, 0, 1], target: [0, 0, 0] }, { time: 1, position: [0, 0, 2], target: [0, 0, 0] }] }, /camera: each key's time must be later/],
@@ -100,6 +104,28 @@ describe("a stage's environment picture", () => {
     expect(await problem(lit("none.hdr"))).toMatch(/environment\.src: File not found/);
     expect(await problem(lit("https://example.com/a.hdr"))).toMatch(/relative to the stage file/);
     expect(await problem(lit("sky.hdr"))).toMatch(/not a Radiance \.hdr picture/);
+  });
+});
+
+describe("the pictures of the floor", () => {
+  const PNG = Buffer.from("89504e470d0a1a0a0000000d", "hex");
+  const tiled = (tile: Record<string, string>) => ({ ...shot(), ground: { tile } });
+
+  it("are copied under their content's name, with the extension of what they are", async () => {
+    writeFileSync(join(dir, "Old Asphalt.jpeg"), PNG);
+    const prepared = await prepareStage(save(tiled({ color: "Old Asphalt.jpeg" })), project);
+    if (!prepared.success) throw new Error(prepared.error);
+    const copy = prepared.stage.ground?.tile?.color;
+    expect(copy).toMatch(/^assets\/textures\/old-asphalt-[0-9a-f]{12}\.png$/);
+    await prepared.install();
+    expect(readFileSync(join(project, copy!))).toEqual(PNG);
+  });
+
+  it("are refused when missing, a URL, or not a picture", async () => {
+    writeFileSync(join(dir, "note.png"), "not a picture");
+    expect(await problem(tiled({ normal: "none.png" }))).toMatch(/ground\.tile\.normal: File not found/);
+    expect(await problem(tiled({ color: "https://example.com/a.png" }))).toMatch(/relative to the stage file/);
+    expect(await problem(tiled({ roughness: "note.png" }))).toMatch(/not a PNG, JPEG or WebP/);
   });
 });
 

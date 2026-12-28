@@ -1,8 +1,8 @@
 /**
  * A stage: one 3D shot described as data (`*.stage.json`, experimental). It
  * names GLB files, where they stand and which clip they play, the camera's
- * keys, the lights, what is around, and how it is filmed. Units and axes are glTF's: meters, +Y up; angles are
- * in degrees.
+ * keys, the lights, the floor, what is around, and how it is filmed. Units and
+ * axes are glTF's: meters, +Y up; angles are in degrees.
  *
  * `prepareStage` checks the file and its models and copies them, with the
  * Three.js runtime, into a project, so the scene renders offline.
@@ -26,6 +26,7 @@ const MAX_SAMPLES = 256;
 /** Project-relative directories of the copied models and of the runtime. */
 export const STAGE_MODELS_DIR = "assets/models";
 export const STAGE_ENVIRONMENTS_DIR = "assets/environments";
+export const STAGE_TEXTURES_DIR = "assets/textures";
 export const STAGE_RUNTIME = "assets/vendor/stage/runtime.js";
 
 const number = z.number().finite();
@@ -61,9 +62,26 @@ const modelSchema = z
 const lightSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("directional"), position: vec3, color: color.optional(), intensity: number.min(0).optional(), shadow: z.boolean().optional(), angle: number.min(0).max(45).optional() }),
   z.strictObject({ type: z.literal("point"), position: vec3, color: color.optional(), intensity: number.min(0).optional() }),
+  /** `angle` is the whole width of the cone; `softness` is how much of it fades out at the edge. */
+  z.strictObject({ type: z.literal("spot"), position: vec3, target: vec3, color: color.optional(), intensity: number.min(0).optional(), angle: number.min(1).max(170).optional(), softness: number.min(0).max(1).optional(), shadow: z.boolean().optional() }),
 ]);
 
 const part = number.min(0).max(1);
+
+const TILE_PICTURES = ["color", "normal", "roughness"] as const;
+
+/** A flat floor at y = 0. */
+const groundSchema = z.strictObject({
+  color: color.optional(),
+  radius: number.positive().optional(),
+  /** Pictures of a surface, repeated every `size` meters. Paths are relative to the stage file. */
+  tile: z
+    .strictObject({ color: z.string().min(1).optional(), normal: z.string().min(1).optional(), roughness: z.string().min(1).optional(), size: number.positive().optional() })
+    .refine((tile) => TILE_PICTURES.some((name) => tile[name]), "give at least one of color, normal and roughness")
+    .optional(),
+  /** 0 is dry, 1 is under water. */
+  wetness: part.optional(),
+});
 
 /** Everything around the stage: the backdrop, the reflections and the light from all sides. */
 const environmentSchema = z
@@ -107,12 +125,13 @@ export const stageSchema = z.strictObject({
   /** Air that hides what is far away. Its color is the horizon's by default. */
   fog: z.strictObject({ density: number.min(0).max(1), color: color.optional() }).optional(),
   look: lookSchema.optional(),
-  ground: z.strictObject({ color: color.optional(), radius: number.positive().optional() }).optional(),
+  ground: groundSchema.optional(),
   models: z.array(modelSchema).min(1).max(100),
   camera: z.array(z.strictObject({ ...key, position: vec3, target: vec3, fov: number.min(1).max(170).optional() })).min(1).refine(ascending, ASCENDING),
   /** Default: one key light with a shadow, or only the environment when there is one. */
   lights: z.array(lightSchema).max(16).optional(),
-}).refine((stage) => !(stage.environment && stage.ambient !== undefined), "ambient is the light without an environment; use environment.intensity");
+}).refine((stage) => !(stage.environment && stage.ambient !== undefined), "ambient is the light without an environment; use environment.intensity")
+  .refine((stage) => !stage.ground?.wetness || stage.environment || stage.look, "ground.wetness needs an environment or a look: its reflections are averaged over many passes");
 
 export type Stage = z.infer<typeof stageSchema>;
 
@@ -162,12 +181,26 @@ async function isRadiance(file: string): Promise<boolean> {
   }
 }
 
+/** The extension of a picture browsers can draw, from its first bytes. */
+async function pictureType(file: string): Promise<".png" | ".jpg" | ".webp" | null> {
+  const handle = await open(file);
+  try {
+    const { buffer } = await handle.read(Buffer.alloc(12), 0, 12, 0);
+    const head = buffer.toString("latin1");
+    if (head.startsWith("\x89PNG\r\n")) return ".png";
+    if (head.startsWith("\xff\xd8\xff")) return ".jpg";
+    return head.startsWith("RIFF") && head.endsWith("WEBP") ? ".webp" : null;
+  } finally {
+    await handle.close();
+  }
+}
+
 export interface PreparedStage {
   success: true;
   /** The stage with every `src` a project-relative path. */
   stage: Stage;
   warnings: string[];
-  /** Copy the models, the environment and the runtime into the project. */
+  /** Copy the models, the pictures and the runtime into the project. */
   install: () => Promise<void>;
 }
 
@@ -214,13 +247,31 @@ export async function prepareStage(file: string, projectDir: string): Promise<Pr
     environment = { ...environment, src };
   }
 
+  let { ground } = read.stage;
+  if (ground?.tile) {
+    const tile = { ...ground.tile };
+    for (const name of TILE_PICTURES) {
+      const given = tile[name];
+      if (!given) continue;
+      const at = `ground.tile.${name}`;
+      if (!isRelative(given)) return refuse(`${at} must be a path relative to the stage file; got ${given}.`);
+      const source = resolve(dirname(resolve(file)), given);
+      if (!existsSync(source)) return refuse(`${at}: File not found: ${given}`);
+      const type = await pictureType(source);
+      if (!type) return refuse(`${at} is not a PNG, JPEG or WebP picture: ${given}`);
+      tile[name] = `${STAGE_TEXTURES_DIR}/${copyName(source, (await hashFile(source)).sha256, name)}${type}`;
+      copies.set(tile[name], source);
+    }
+    ground = { ...ground, tile };
+  }
+
   const { look } = read.stage;
   const samples = look?.samples ?? (look || environment ? DEFAULT_SAMPLES : 1);
   if (samples > 1) warnings.push(`This stage draws every frame ${samples} times. Render it with --gpu: without a GPU it is very slow.`);
 
   return {
     success: true,
-    stage: { ...read.stage, models, ...(environment ? { environment } : {}) },
+    stage: { ...read.stage, models, ...(environment ? { environment } : {}), ...(ground ? { ground } : {}) },
     warnings: [...new Set(warnings)],
     install: async () => {
       const runtime = join(projectDir, STAGE_RUNTIME);
