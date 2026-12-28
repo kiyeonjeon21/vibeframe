@@ -25,7 +25,7 @@ Start with the [README](../README.md) for what runs today and the five commands 
 | Copy a worked example end to end | [Recipes](recipes.md), the project behind the launch film in [examples/launch-receipt](examples/launch-receipt/README.md), and an earlier film in [examples/paper-boat](examples/paper-boat/README.md) |
 | See what every paid call cost, compare takes, and put a better one back | [Takes and the spend ledger](take-graph.md) |
 | Write prompts that keep a character the same across shots | [AI video prompting](ai-video-prompting.md) |
-| Make a 3D shot from a GLB model | [3D stages](stage.md) |
+| Make a 3D shot from a GLB model | [3D stages](stage.md), and two films with their costs in [examples/robot-alley](examples/robot-alley/README.md) |
 | Check or resize a 3D model (GLB) | [3D models](models-3d.md) |
 | Render HTML scenes with no key, or know where Hyperframes takes over | [Composition engine boundary](hyperframes.md) |
 
