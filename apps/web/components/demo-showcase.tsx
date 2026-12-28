@@ -37,12 +37,12 @@ const SWELL_TAKES = [
 const ALLEY_MORNING = { video: "/media/vibeframe-alley-morning.mp4", poster: "/alley-morning-poster.jpg" };
 const ALLEY_DUSK = { video: "/media/vibeframe-alley-dusk.mp4", poster: "/alley-dusk-poster.jpg" };
 
-/** The finished film, two films of one 3D robot, and how one shot was chosen. */
+/** Two films of one 3D robot, the film with its costs on screen, and how one shot was chosen. */
 export function DemoShowcase() {
   return (
     <div className="grid gap-6">
-      <FlagshipCard />
       <AlleyCard />
+      <FlagshipCard />
       <TakeSheetCard />
     </div>
   );
@@ -91,7 +91,7 @@ export function FlagshipCard() {
   );
 }
 
-function AlleyCard() {
+export function AlleyCard() {
   return (
     <article className="overflow-hidden rounded-xl border border-border/60 bg-secondary/35 shadow-xl">
       <video
@@ -100,7 +100,7 @@ function AlleyCard() {
         aria-label="A clear morning after rain: an orange robot walks down an alley, passes the camera, and runs toward it"
         controls
         playsInline
-        preload="none"
+        preload="metadata"
         className="aspect-video w-full bg-black object-contain"
       />
       <div className="grid gap-5 p-5 md:grid-cols-2">
@@ -111,10 +111,10 @@ function AlleyCard() {
           </div>
           <h3 className="text-xl font-semibold text-foreground">One robot, one alley, two films</h3>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            The robot was made from two pictures and given a skeleton with a walk and a run. The film
-            at dusk came first and cost $1.29 to generate, sound included. The one in the morning
-            uses the same models with other cameras and another light, and cost nothing more. Both
-            are rendered on your own computer from a file you can edit.{" "}
+            The robot was made from two pictures, given a skeleton with a walk and a run, and touched
+            up by hand. The film at dusk came first and cost $1.29 to generate, sound included. The
+            one in the morning uses the same models with other cameras and another light, and cost
+            nothing more. Both are rendered on your own computer from a file you can edit.{" "}
             <a
               href="https://github.com/kiyeonjeon21/vibeframe/tree/main/docs/examples/robot-alley"
               target="_blank"
