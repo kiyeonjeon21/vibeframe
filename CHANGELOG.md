@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.119.0] - 2026-12-28
+
+### Added
+
+- generate a 3D model from an image with vibe generate model (#504)
+- render 3D shots with vibe scene add --stage (#501)
+- simplify, resize and place a 3D model with vibe edit model (#500)
+- check a 3D model file with vibe inspect model (#499)
+
+### CI/CD
+
+- run the unit tests in two parallel halves (#497)
+- give each FFmpeg install attempt a time limit (#495)
+
+### Changed
+
+- let the job engine follow any external job, not only video (#503)
+- move fal's queue out of the Seedance provider (#502)
+
+### Fixed
+
+- never resend a paid request that may have been accepted (#498)
+
+### Testing
+
+- render two seconds instead of five in the Lottie position test (#496)
+
 ## [0.118.3] - 2026-12-25
 
 ### CI/CD
