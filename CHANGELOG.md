@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.119.1] - 2026-12-28
+
+### Added
+
+- show the two alley films on the demo page (#511)
+- 3D models from several views, turning, and rigging (#509)
+- wet and tiled ground and spot lights for 3D stages (#507)
+- light and film 3D stages with environment, fog and look (#506)
+
+### CI/CD
+
+- keep FFmpeg's packages in the Actions cache (#512)
+
+### Documentation
+
+- add the robot alley example and record the first real rigging run (#510)
+
+### Fixed
+
+- report failed renders, previews and assembles as errors with --json (#513)
+- report refused images as refusals and price dry runs from the catalog (#508)
+
+### Testing
+
+- wait for the engine's running jobs before removing the test folder (#514)
+
 ## [0.119.0] - 2026-12-28
 
 ### Added
