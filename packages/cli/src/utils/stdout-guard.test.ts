@@ -58,6 +58,34 @@ describe("withStdoutOnStderr", () => {
     expect(out).toContain("after");
   });
 
+  it("with drop, discards what the call writes and keeps what anyone else writes meanwhile", async () => {
+    const { out, err } = await capture(async () => {
+      let started = () => {};
+      const running = new Promise<void>((resolve) => (started = resolve));
+      let finish = () => {};
+      const held = new Promise<void>((resolve) => (finish = resolve));
+      const call = withStdoutOnStderr(
+        async () => {
+          process.stdout.write("library out\n");
+          setTimeout(() => process.stderr.write("library timer\n"), 0);
+          started();
+          await held;
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          process.stderr.write("library err\n");
+        },
+        { drop: true }
+      );
+      await running;
+      process.stderr.write("someone else\n");
+      finish();
+      await call;
+      process.stderr.write("after\n");
+    });
+
+    expect(out).toBe("");
+    expect(err).toBe("someone else\nafter\n");
+  });
+
   it("returns the callback's value", async () => {
     await expect(withStdoutOnStderr(async () => 42)).resolves.toBe(42);
   });

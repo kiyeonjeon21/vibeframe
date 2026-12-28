@@ -18,7 +18,12 @@
  * while an agent reading stdout gets only the JSON envelope.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 type StdoutWrite = typeof process.stdout.write;
+
+/** Set inside a call whose output is dropped, and in everything that call started. */
+const dropped = new AsyncLocalStorage<true>();
 
 const writeToStderr = ((
   chunk: string | Uint8Array,
@@ -32,15 +37,30 @@ const writeToStderr = ((
 /**
  * Run `fn` with every stdout write rerouted to stderr, restoring the original
  * writer afterwards even if `fn` throws.
+ *
+ * With `drop`, what `fn` itself writes to either stream is discarded: in
+ * `--json` mode stderr belongs to the error envelope, and a library's log in
+ * front of it would make it unparseable. Writes from outside the call, such
+ * as another job's in the same process, still go through.
  */
-export async function withStdoutOnStderr<T>(fn: () => Promise<T>): Promise<T> {
-  const original = process.stdout.write.bind(process.stdout);
+export async function withStdoutOnStderr<T>(fn: () => Promise<T>, options: { drop?: boolean } = {}): Promise<T> {
+  const stdoutWrite = process.stdout.write.bind(process.stdout);
+  const stderrWrite = process.stderr.write.bind(process.stderr) as StdoutWrite;
   process.stdout.write = writeToStderr;
+  if (options.drop) {
+    process.stderr.write = ((chunk: string | Uint8Array, encoding?: BufferEncoding, callback?: (err?: Error | null) => void) => {
+      if (!dropped.getStore()) return stderrWrite(chunk, encoding, callback);
+      const done = typeof encoding === "function" ? (encoding as () => void) : callback;
+      if (done) process.nextTick(done);
+      return true;
+    }) as StdoutWrite;
+  }
 
   try {
-    return await fn();
+    return await (options.drop ? dropped.run(true, fn) : fn());
   } finally {
-    process.stdout.write = original;
+    process.stdout.write = stdoutWrite;
+    if (options.drop) process.stderr.write = stderrWrite;
   }
 }
 

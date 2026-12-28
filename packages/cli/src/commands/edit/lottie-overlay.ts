@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
 import { findChrome, preflightChrome } from "../../pipeline/renderers/chrome.js";
 import { commandExists, execSafe } from "../../utils/exec-safe.js";
+import { isJsonMode } from "../output.js";
 import { withStdoutOnStderr } from "../../utils/stdout-guard.js";
 import {
   DOTLOTTIE_BROWSER_HELPERS,
@@ -182,7 +183,7 @@ async function renderLayer(opts: {
     workers: 1,
     ...(browser ? { producerConfig: resolveConfig({ chromePath: browser }) } : {}),
   });
-  await withStdoutOnStderr(() => executeRenderJob(job, dir, layerPath));
+  await withStdoutOnStderr(() => executeRenderJob(job, dir, layerPath), { drop: isJsonMode() });
   return layerPath;
 }
 
