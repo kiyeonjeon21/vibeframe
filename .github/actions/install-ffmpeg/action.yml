@@ -1,0 +1,41 @@
+name: Install FFmpeg
+description: Installs ffmpeg and ffprobe with apt, and keeps the packages in the Actions cache.
+
+# The apt mirror is slow, fails or hangs now and then, and used to fail whole
+# CI runs. The packages come from the cache when it has them, each attempt has
+# a time limit, and a retry goes on from the files the last one finished.
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      run: |
+        . /etc/os-release
+        echo "prefix=ffmpeg-apt-$ID-$VERSION_ID-$(uname -m)-" >> "$GITHUB_OUTPUT"
+        echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+    # A new key each week, so that the cache follows package updates.
+    - uses: actions/cache@v6
+      with:
+        path: ~/.cache/ffmpeg-apt
+        key: ${{ steps.key.outputs.prefix }}${{ steps.key.outputs.week }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+
+    - shell: bash
+      run: |
+        archives="$HOME/.cache/ffmpeg-apt"
+        mkdir -p "$archives/partial"
+        apt=(apt-get -o "Dir::Cache::archives=$archives" -o APT::Keep-Downloaded-Packages=true -o APT::Sandbox::User=root)
+        for attempt in 1 2 3; do
+          if sudo timeout 60 apt-get update && sudo timeout 240 "${apt[@]}" install -y --no-install-recommends ffmpeg; then
+            sudo "${apt[@]}" autoclean
+            # The cache step reads the folder as this user.
+            sudo rm -rf "$archives/partial" "$archives/lock"
+            sudo chown -R "$(id -u):$(id -g)" "$archives"
+            ffmpeg -version > /dev/null && ffprobe -version > /dev/null
+            exit 0
+          fi
+          echo "FFmpeg install attempt $attempt failed; retrying"
+          sleep 10
+        done
+        exit 1
