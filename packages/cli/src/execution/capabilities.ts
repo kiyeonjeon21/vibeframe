@@ -12,10 +12,10 @@
 
 import { IMAGE_GENERATOR_PROVIDERS, LOCAL_IMAGE_PROVIDER, MODEL3D_PROVIDERS, defaultModel, listModels } from "@vibeframe/ai-providers";
 
+import { model3dOptionChoices, viewsChoice } from "../commands/_shared/model3d/choices.js";
 import { MODEL_ORIGINS } from "../commands/_shared/model3d/edit.js";
 import { MODEL3D_IMAGE_TYPES } from "../commands/_shared/model3d/jobs.js";
 import { RIG_HEIGHT_M, RIG_NOTE } from "../commands/_shared/model3d/rig.js";
-import { model3dOptionChoices, viewsChoice } from "../commands/generate/model.js";
 import {
   CONTRACT_VERSION,
   isOperationId,

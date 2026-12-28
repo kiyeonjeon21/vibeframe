@@ -1,7 +1,8 @@
 /**
  * model.generate and model.rig through the execution contract: a 3D model
- * from images, or a skeleton for a finished one, as a durable job. The request is checked and planned here; submitting it
- * and reading its job are `runModel3d`'s and the provider's.
+ * from images, or a skeleton for a finished one, as a durable job. The request
+ * is checked and planned here; submitting it and reading its job are
+ * `runModel3d`'s and the provider's.
  */
 
 import { existsSync } from "node:fs";

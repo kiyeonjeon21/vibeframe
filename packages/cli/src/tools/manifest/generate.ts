@@ -26,7 +26,7 @@ import {
 import { executeGenerateModel, generatedModelData, type GenerateModelSuccess } from "../../commands/_shared/model3d/generate.js";
 import { executeGenerateRig, RIG_HEIGHT_M, RIG_NOTE } from "../../commands/_shared/model3d/rig.js";
 import { modelSummaryLines } from "../../commands/_shared/model3d/inspect.js";
-import { model3dChoices, model3dOptionChoices, rigPrice, viewsChoice } from "../../commands/generate/model.js";
+import { model3dChoices, model3dOptionChoices, rigPrice, viewsChoice } from "../../commands/_shared/model3d/choices.js";
 import { createAndWriteJobRecord } from "../../commands/_shared/status-jobs.js";
 import { estimateImageCostUsd } from "../../commands/_shared/image-cost.js";
 import { upperBoundCost } from "../../commands/_shared/actual-cost.js";

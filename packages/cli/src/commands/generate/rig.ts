@@ -6,9 +6,10 @@
 import type { Command } from "commander";
 import { exitWithError, failureFromError } from "../output.js";
 import { rejectControlChars, validateOutputPath } from "../validate.js";
+import { rigPrice } from "../_shared/model3d/choices.js";
 import { model3dClipPaths } from "../_shared/model3d/jobs.js";
 import { checkRigRequest, executeGenerateRig, RIG_HEIGHT_M, RIG_NOTE } from "../_shared/model3d/rig.js";
-import { reportModel3dDryRun, rigPrice, runModel3dCommand } from "./model.js";
+import { reportModel3dDryRun, runModel3dCommand } from "./model.js";
 
 export function registerRigCommand(parent: Command): void {
   parent
