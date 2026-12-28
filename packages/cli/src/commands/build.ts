@@ -233,6 +233,7 @@ Examples:
             command: "build",
             startedAt,
             dryRun: true,
+            costUsd: plan.estimatedCostUsd,
             warnings: plan.warnings,
             data,
           });
@@ -284,6 +285,7 @@ Examples:
         command: "build",
         startedAt,
         dryRun: true,
+        costUsd: plan.estimatedCostUsd,
         data: { params, plan },
       });
       return;

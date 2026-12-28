@@ -46,7 +46,8 @@ export function registerVideoExtendCommand(parent: Command): void {
       };
 
       if (options.dryRun) {
-        outputSuccess({ command: "generate video-extend", startedAt, dryRun: true, data: { params } });
+        const cost = upperBoundCost(lookupCostEstimateUpperBound("generate video-extend"), 1, provider);
+        outputSuccess({ command: "generate video-extend", startedAt, dryRun: true, costUsd: cost.costUsd, warnings: cost.warnings, data: { params } });
         return;
       }
 
