@@ -71,6 +71,7 @@ const EXPLICIT_COMMAND_METADATA: Record<string, ProductSurfaceMetadata> = {
   "edit.jump-cut": { surface: "public" },
   "edit.reframe": { surface: "public" },
   "edit.upscale": { surface: "public" },
+  "edit.model": { surface: "public", note: "3D model (GLB) edits; free, local, no key." },
   "edit.noise-reduce": { surface: "public" },
   "edit.fade": { surface: "advanced" },
   "edit.translate-srt": { surface: "advanced" },

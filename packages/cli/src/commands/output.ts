@@ -460,6 +460,7 @@ export const COST_ESTIMATES: Record<string, { min: number; max: number; unit: st
   "edit noise-reduce": { min: 0, max: 0, unit: "free" },
   "edit interpolate": { min: 0, max: 0, unit: "free" },
   "edit upscale": { min: 0, max: 0, unit: "free" },
+  "edit model": { min: 0, max: 0, unit: "free" },
   // Low
   "inspect media": { min: 0.01, max: 0.10, unit: "per call" },
   // `--cheap` is free; the Gemini review is the paid part.

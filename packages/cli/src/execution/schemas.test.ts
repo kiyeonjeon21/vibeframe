@@ -295,10 +295,11 @@ describe("the committed schemas", () => {
     expectValid(validateReceipt, await receipt("media.inspect", { input: "in.png" }));
   });
 
-  it("validate a model.inspect receipt", async () => {
+  it("validate the model receipts", async () => {
     const { json, bin } = tetrahedron();
     writeFileSync(join(cwd, "model.glb"), packGlb(json, bin));
     expectValid(validateReceipt, await receipt("model.inspect", { input: "model.glb" }));
+    expectValid(validateReceipt, await receipt("model.edit", { input: "model.glb", output: "out.glb", height: 1 }));
   });
 
   it.skipIf(!ffmpegToolsAvailable())("validate the mock video and media.transcode receipts", async () => {

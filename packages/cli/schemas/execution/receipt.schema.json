@@ -42,7 +42,7 @@
   "properties": {
     "schemaVersion": { "const": "1" },
     "executionId": { "type": "string", "pattern": "^exec_[0-9a-z]+_[0-9a-f]{8}$" },
-    "operation": { "enum": ["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.inspect", "video.generate"] },
+    "operation": { "enum": ["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.edit", "model.inspect", "video.generate"] },
     "status": {
       "description": "partial only under an outcome contract: the run delivered whole artifacts that do not meet a requirement (or fewer than asked for).",
       "enum": ["completed", "partial", "failed"]

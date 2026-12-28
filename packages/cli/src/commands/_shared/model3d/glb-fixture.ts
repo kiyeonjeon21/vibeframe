@@ -91,3 +91,33 @@ export function skinnedTetrahedron(): Buffer {
     Buffer.concat(parts),
   );
 }
+
+/** A flat `cells` x `cells` grid, 1 m wide, bulging 0.2 m high: 2 * cells^2 triangles that simplify well. */
+export function denseGrid(cells: number): Buffer {
+  const side = cells + 1;
+  const points: number[] = [];
+  const triangles: number[] = [];
+  for (let z = 0; z < side; z++) {
+    for (let x = 0; x < side; x++) points.push(x / cells, 0.2 * Math.sin((Math.PI * x) / cells) * Math.sin((Math.PI * z) / cells), z / cells);
+  }
+  for (let z = 0; z < cells; z++) {
+    for (let x = 0; x < cells; x++) {
+      const a = z * side + x;
+      triangles.push(a, a + side, a + 1, a + 1, a + side, a + side + 1);
+    }
+  }
+  const positions = floats(points);
+  const indices = Buffer.from(new Uint32Array(triangles).buffer);
+  const { json } = tetrahedron();
+  const top = Math.max(...new Float32Array(points).filter((_, i) => i % 3 === 1));
+  json.accessors = [
+    { bufferView: 0, componentType: 5126, count: points.length / 3, type: "VEC3", min: [0, 0, 0], max: [1, top, 1] },
+    { bufferView: 1, componentType: 5125, count: triangles.length, type: "SCALAR" },
+  ];
+  json.bufferViews = [
+    { buffer: 0, byteOffset: 0, byteLength: positions.length, target: 34962 },
+    { buffer: 0, byteOffset: positions.length, byteLength: indices.length, target: 34963 },
+  ];
+  json.buffers = [{ byteLength: positions.length + indices.length }];
+  return packGlb(json, Buffer.concat([positions, indices]));
+}

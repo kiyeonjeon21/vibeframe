@@ -8,7 +8,8 @@
  * 2. integrity: every output exists, is not empty, starts with a known media
  *    signature (`detectMime`), is read by ffprobe with at least one stream,
  *    and decodes from start to end. A file with a valid container signature
- *    whose streams do not decode fails here.
+ *    whose streams do not decode fails here. A 3D model has no streams: it
+ *    passes when the glTF validator finds no error in it.
  * 3. technical: the existing technical validation (`validateOutput`): the
  *    bytes are the promised type and the requested size.
  * 4. compliance: each requirement of the contract against what ffprobe
@@ -39,7 +40,8 @@ import { existsSync, statSync } from "node:fs";
 import { basename } from "node:path";
 
 import { decodeError, ffprobe, type FfprobeInfo } from "../commands/_shared/media-detect.js";
-import { detectFileMime, validateOutput, type ExpectedOutput } from "./artifacts.js";
+import { executeInspectModel } from "../commands/_shared/model3d/inspect.js";
+import { detectFileMime, GLB_MIME, validateOutput, type ExpectedOutput } from "./artifacts.js";
 import type { Artifact, Receipt, ValidationCheck } from "./contract.js";
 import { SAFE_INPUT_ARGS } from "./local-media.js";
 import { parseAspectRatio, VERDICT_ORDER, type OutcomeCheck, type OutcomeContract, type OutcomeVerdict, type OutcomeVerdicts } from "./outcome.js";
@@ -112,6 +114,13 @@ async function integrityOf(expected: ExpectedOutput): Promise<{ checks: OutcomeC
   const mime = await detectFileMime(path);
   checks.push(check("signature", mime !== UNKNOWN_MIME, "a known media signature", mime));
   if (mime === UNKNOWN_MIME) return { checks };
+
+  if (mime === GLB_MIME) {
+    const inspected = await executeInspectModel({ file: path });
+    const errors = inspected.success ? inspected.inspection.issues.filter((issue) => issue.severity === "error").map((issue) => issue.code) : [scrub(inspected.error, path)];
+    checks.push(check("model", errors.length === 0, "a valid 3D model", errors.length === 0 ? "valid" : errors.join(", ")));
+    return errors.length === 0 ? { checks, probed: { path, mime, info: {} } } : { checks };
+  }
 
   let info: FfprobeInfo;
   try {

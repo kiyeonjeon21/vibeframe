@@ -95,12 +95,12 @@ function factIssues(model: Model3dFacts, file: string): ReviewIssue[] {
         "warning",
         "MODEL_SCALE",
         `The model's longest side is ${meters(longest)}. glTF is in meters, so it was probably exported in another unit.`,
-        "Scale it to its real size in meters.",
+        "Scale it to its real height: vibe edit model <file> --height <meters>.",
       );
     }
   }
   if (model.triangles > HEAVY_TRIANGLES) {
-    add("warning", "MODEL_HEAVY", `The model draws ${model.triangles.toLocaleString("en-US")} triangles, which is slow to load and render.`, `Simplify it below ${HEAVY_TRIANGLES.toLocaleString("en-US")} triangles.`);
+    add("warning", "MODEL_HEAVY", `The model draws ${model.triangles.toLocaleString("en-US")} triangles, which is slow to load and render.`, `Simplify it: vibe edit model <file> --max-triangles ${HEAVY_TRIANGLES}.`);
   }
   return issues;
 }
@@ -145,9 +145,9 @@ export async function executeInspectModel(options: { file: string }): Promise<{ 
       toFix.length > 0
         ? [
             agentReviewAction({
-              label: "Fix the model and export it again",
-              agentPrompt: `Fix these issues in ${file} in a 3D tool such as Blender, export one GLB, and run \`vibe inspect model\` on it again: ${toFix.map((issue) => issue.code).join(", ")}`,
-              reason: "VibeFrame reports these issues; it does not repair 3D models.",
+              label: "Fix the model",
+              agentPrompt: `Fix these issues in ${file}, with \`vibe edit model\` for size and triangle count or a 3D tool such as Blender for the rest, export one GLB, and run \`vibe inspect model\` on it again: ${toFix.map((issue) => issue.code).join(", ")}`,
+              reason: "The right height or triangle count, and any repair, depend on what the model is for.",
               sourceIssueCodes: toFix.map((issue) => issue.code),
             }),
           ]

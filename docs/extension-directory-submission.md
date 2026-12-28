@@ -107,6 +107,7 @@ unless noted) · **OW** = openWorldHint:true (calls an external provider).
 | edit_reframe | W | `{"videoPath":"sample.mp4","aspect":"9:16"}` |
 | edit_interpolate | W | `{"videoPath":"sample.mp4","factor":2}` |
 | edit_upscale | W | `{"videoPath":"sample.mp4","scale":2}` |
+| edit_model | W | `{"file":"robot.glb","height":1.8,"origin":"ground"}` |
 | edit_silence_cut | W, OW (optional Gemini analysis) | `{"videoPath":"sample.mp4","outputPath":"out.mp4"}` |
 | edit_caption | W, OW (Scribe or Whisper) | `{"videoPath":"sample.mp4","outputPath":"out.mp4"}` |
 | edit_animated_caption | W, OW (Scribe or Whisper) | `{"videoPath":"sample.mp4","outputPath":"out.mp4"}` |
