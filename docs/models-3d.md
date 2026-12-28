@@ -17,7 +17,8 @@ vibe edit model robot.glb -o robot-stage.glb --height 1.8 --origin ground
 ```
 
 This is the first part of 3D support, and it is experimental.
-VibeFrame does not generate, repair or render 3D models today.
+To put a model in a video, describe the shot as a [stage](stage.md).
+VibeFrame does not generate or repair 3D models today.
 
 ## The format
 

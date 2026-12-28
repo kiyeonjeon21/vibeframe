@@ -148,6 +148,7 @@ jobs:
           - group: 2
             files: >-
               src/commands/_shared/scene-lottie.integration.test.ts
+              src/commands/_shared/stage/stage.integration.test.ts
               src/commands/json-stdout-purity.test.ts
 
     steps:

@@ -217,6 +217,12 @@ const sceneAddSchema = z.object({
   voice: z.string().optional().describe("ElevenLabs voice id or name."),
   skipAudio: z.boolean().optional().describe("Skip TTS even if narration is provided."),
   skipImage: z.boolean().optional().describe("Skip image generation even if visuals is provided."),
+  stage: z
+    .string()
+    .optional()
+    .describe(
+      "Path of a .stage.json file: a 3D shot (GLB models, camera keys, lights) that fills the scene instead of the preset. Local and free. The format: https://github.com/kiyeonjeon21/vibeframe/blob/main/docs/stage.md"
+    ),
   force: z.boolean().optional().describe("Overwrite an existing compositions/scene-<id>.html."),
 });
 
@@ -248,6 +254,7 @@ export const sceneAddTool = defineTool({
       voice: args.voice,
       skipAudio: args.skipAudio,
       skipImage: args.skipImage,
+      stage: args.stage === undefined ? undefined : resolve(ctx.workingDirectory, args.stage),
       force: args.force,
     });
     if (!result.success) {
@@ -276,6 +283,8 @@ export const sceneAddTool = defineTool({
         rootPath: result.rootPath,
         audioPath: result.audioPath,
         imagePath: result.imagePath,
+        stageModels: result.stageModels,
+        warnings: result.warnings,
         storyboardPath: result.storyboardPath,
         storyboardSynced: result.storyboardSynced,
         storyboardAction: result.storyboardAction,
@@ -429,6 +438,7 @@ const sceneRenderSchema = z.object({
     .describe("Quality preset. Default 'standard'."),
   format: z.enum(["mp4", "webm", "mov"]).optional().describe("Container format. Default 'mp4'."),
   workers: z.number().optional().describe("Capture worker count (1-16). Default 1."),
+  gpu: z.boolean().optional().describe("Draw 3D stages on this computer's GPU: faster, but pixels differ between computers. Default false."),
   openAfterRender: z
     .boolean()
     .optional()
@@ -515,6 +525,7 @@ export const sceneRenderTool = defineTool({
         quality: args.quality as RenderQuality | undefined,
         format: args.format as RenderFormat | undefined,
         workers: args.workers,
+        gpu: args.gpu,
         openAfterRender: args.openAfterRender,
         revealInFinder: args.revealInFinder,
         onProgress: (pct, stage) => {

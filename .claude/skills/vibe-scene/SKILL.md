@@ -100,6 +100,11 @@ vibe scene lint index.html --project my-video --json --fix
 
 Run `vibe schema scene.<subcommand>` before using less common flags.
 
+For a 3D shot from a GLB model, write a `.stage.json` (models, camera keys, lights)
+and add it with `vibe scene add <name> --stage <file>`; render with `--gpu` for speed.
+Run `vibe inspect model <file.glb>` first for the clip names and the size in meters.
+The format: https://github.com/kiyeonjeon21/vibeframe/blob/main/docs/stage.md (local, free, experimental).
+
 Overlay a Lottie animation (`.json`/`.lottie`) on a scene with `--lottie <path>`,
 tuned by `--lottie-position` (full|center|top-left|top-right|bottom-left|bottom-right),
 `--lottie-scale`, `--lottie-opacity`, and `--lottie-no-loop`. The scene timeline

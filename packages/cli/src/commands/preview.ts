@@ -31,6 +31,7 @@ export const previewCommand = new Command("preview")
   .option("--quality <q>", `Quality preset: ${VALID_QUALITIES.join("|")}`, PREVIEW_QUALITY)
   .option("--format <f>", `Output container: ${VALID_FORMATS.join("|")}`, "mp4")
   .option("--workers <n>", "Capture workers (1-16, default 1)", "1")
+  .option("--gpu", "Draw 3D stages on this computer's GPU: faster, but pixels differ between computers")
   .option("--open", "Open the preview in the OS default app after render")
   .option("--reveal", "Reveal the preview in Finder/file manager after render")
   .option("--dry-run", "Preview parameters without rendering")
@@ -62,6 +63,7 @@ Examples:
       quality,
       format,
       workers,
+      gpu: options.gpu === true,
       openAfterRender: Boolean(options.open),
       revealInFinder: Boolean(options.reveal),
     };
@@ -90,6 +92,7 @@ Examples:
       quality,
       format,
       workers,
+      gpu: options.gpu === true,
       openAfterRender: Boolean(options.open),
       revealInFinder: Boolean(options.reveal),
       onProgress: (pct, stage) => {
@@ -124,6 +127,7 @@ type PreviewDryRunParams = {
   quality: RenderQuality;
   format: RenderFormat;
   workers: number;
+  gpu: boolean;
   openAfterRender: boolean;
   revealInFinder: boolean;
 };

@@ -3282,6 +3282,10 @@ exports[`CLI --describe schemas (drift detection) > vibe preview --describe 1`] 
         "description": "Frames per second: 24|30|60",
         "type": "number",
       },
+      "gpu": {
+        "description": "Draw 3D stages on this computer's GPU: faster, but pixels differ between computers",
+        "type": "boolean",
+      },
       "open": {
         "description": "Open the preview in the OS default app after render",
         "type": "boolean",
@@ -3587,6 +3591,10 @@ exports[`CLI --describe schemas (drift detection) > vibe render --describe 1`] =
         "description": "Frames per second: 24|30|60",
         "type": "number",
       },
+      "gpu": {
+        "description": "Draw 3D stages on this computer's GPU: faster, but pixels differ between computers",
+        "type": "boolean",
+      },
       "open": {
         "description": "Open the rendered video in the OS default app after render",
         "type": "boolean",
@@ -3884,6 +3892,10 @@ exports[`CLI --describe schemas (drift detection) > vibe scene add --describe 1`
       "project": {
         "default": ".",
         "description": "Project directory",
+        "type": "string",
+      },
+      "stage": {
+        "description": "3D shot (.stage.json: GLB models, camera, lights) that fills the scene instead of a style preset",
         "type": "string",
       },
       "style": {

@@ -431,6 +431,7 @@ Cost tier: `free`
 - `quality` _(string)_ _(default: `"draft"`)_ - Quality preset: draft|standard|high
 - `format` _(string)_ _(default: `"mp4"`)_ - Output container: mp4|webm|mov
 - `workers` _(number)_ _(default: `1`)_ - Capture workers (1-16, default 1)
+- `gpu` _(boolean)_ - Draw 3D stages on this computer's GPU: faster, but pixels differ between computers
 - `open` _(boolean)_ - Open the preview in the OS default app after render
 - `reveal` _(boolean)_ - Reveal the preview in Finder/file manager after render
 - `dryRun` _(boolean)_ - Preview parameters without rendering
@@ -455,6 +456,7 @@ Cost tier: `free`
 - `quality` _(string)_ _(default: `"standard"`)_ - Quality preset: draft|standard|high
 - `format` _(string)_ _(default: `"mp4"`)_ - Output container: mp4|webm|mov
 - `workers` _(number)_ _(default: `1`)_ - Capture workers (1-16, default 1)
+- `gpu` _(boolean)_ - Draw 3D stages on this computer's GPU: faster, but pixels differ between computers
 - `open` _(boolean)_ - Open the rendered video in the OS default app after render
 - `reveal` _(boolean)_ - Reveal the rendered video in Finder/file manager after render
 - `silent` _(boolean)_ - Emit silent video (skip audio mux); add audio later with `vibe assemble`
@@ -1283,6 +1285,7 @@ Cost tier: `high`
 - `noImage` _(boolean)_ - Skip image generation even when --visuals is provided
 - `noTranscribe` _(boolean)_ - Skip the word-level transcribe step (no transcript-<id>.json emitted)
 - `transcribeLanguage` _(string)_ - BCP-47 language code passed to transcription (e.g. en, ko)
+- `stage` _(string)_ - 3D shot (.stage.json: GLB models, camera, lights) that fills the scene instead of a style preset
 - `force` _(boolean)_ - Overwrite an existing compositions/scene-<id>.html
 - `lottie` _(string)_ - Lottie animation file (.json/.lottie) to overlay on the scene
 - `lottiePosition` _(string)_ _(full \| center \| top-left \| top-right \| bottom-left \| bottom-right)_ _(default: `"full"`)_ - Lottie position: full, center, top-left, top-right, bottom-left, bottom-right

@@ -68,6 +68,8 @@ notes.
   capture loop.
 - **GSAP** — the animation runtime inside scene compositions
   (loaded from CDN at scene-render time; bundled by Hyperframes' producer).
+- **[Three.js](https://threejs.org)** (MIT) - draws the 3D stages of `vibe scene add --stage`;
+  it is bundled into the runtime copied into the project.
 - **[glTF Validator](https://github.com/KhronosGroup/glTF-Validator)** (Khronos
   Group, Apache 2.0) - the validity checks of `vibe inspect model`.
 - **[glTF Transform](https://gltf-transform.dev)** and **[meshoptimizer](https://github.com/zeux/meshoptimizer)**
