@@ -35,8 +35,9 @@ beforeEach(() => {
   engine = createJobEngine({ store, stateDir, concurrency: 1, pollIntervalMs: 1000 });
 });
 
-afterEach(() => {
+afterEach(async () => {
   engine.halt();
+  await engine.idle();
   store.close();
   rmSync(root, { recursive: true, force: true });
 });

@@ -42,8 +42,9 @@ beforeEach(() => {
   mkdirSync(cwd);
 });
 
-afterEach(() => {
+afterEach(async () => {
   engine?.halt();
+  await engine?.idle();
   engine = undefined;
   store?.close();
   store = undefined;

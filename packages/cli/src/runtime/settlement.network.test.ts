@@ -78,8 +78,9 @@ beforeEach(async () => {
   grokEstimate = estimated.estimate.estimate.usd;
 });
 
-afterEach(() => {
+afterEach(async () => {
   engine.halt();
+  await engine.idle();
   store.close();
   net.uninstall();
   vi.mocked(expectedVideoCostUsd).mockImplementation(actualExpectedCost);

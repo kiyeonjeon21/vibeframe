@@ -51,6 +51,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   engine.halt();
+  await engine.idle();
   store.close();
   net.uninstall();
   process.env = { ...savedEnv };
