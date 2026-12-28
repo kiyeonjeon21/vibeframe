@@ -80,12 +80,7 @@ the real files (ffprobe), and assemble-report.json records every offset:
 
     if (!result.success) {
       spinner?.fail("Assemble failed");
-      if (isJsonMode()) {
-        outputSuccess({ command: "assemble", startedAt, data: { ...result } });
-        process.exitCode = 1;
-        return;
-      }
-      exitWithError(generalError(result.error ?? "Assemble failed"));
+      exitWithError({ ...generalError(result.error ?? "Assemble failed"), data: { ...result } });
     }
 
     if (isJsonMode() || isQuietMode()) {
