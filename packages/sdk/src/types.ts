@@ -11,7 +11,7 @@ export const SCHEMA_VERSION_HEADER = "VibeFrame-Schema-Version";
 
 // ── capabilities, providers, models ────────────────────────────────────────
 
-export type OperationId = "image.generate" | "media.resize" | "media.thumbnail" | "media.inspect" | "media.transcode" | "model.inspect" | "video.generate";
+export type OperationId = "image.generate" | "media.resize" | "media.thumbnail" | "media.inspect" | "media.transcode" | "model.edit" | "model.inspect" | "video.generate";
 export type ExecutionMode = "sync" | "async";
 export type Location = "local" | "remote";
 export type CostKind = "free" | "paid";

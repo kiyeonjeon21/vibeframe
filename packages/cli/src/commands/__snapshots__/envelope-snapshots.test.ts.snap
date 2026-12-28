@@ -1066,6 +1066,48 @@ exports[`CLI --describe schemas (drift detection) > vibe edit jump-cut --describ
 }
 `;
 
+exports[`CLI --describe schemas (drift detection) > vibe edit model --describe 1`] = `
+{
+  "cost": "free",
+  "description": "Edit a 3D model (GLB) into a new file: triangle count, height in meters, origin (local, free)",
+  "name": "edit.model",
+  "note": "3D model (GLB) edits; free, local, no key.",
+  "parameters": {
+    "properties": {
+      "dryRun": {
+        "description": "Preview parameters without executing",
+        "type": "boolean",
+      },
+      "file": {
+        "description": "3D model file (.glb)",
+        "type": "string",
+      },
+      "height": {
+        "description": "Scale the whole model to this height",
+        "type": "number",
+      },
+      "maxTriangles": {
+        "description": "Simplify until about this many triangles are drawn",
+        "type": "number",
+      },
+      "origin": {
+        "description": "Move it to the origin: standing on the ground, or centered",
+        "type": "string",
+      },
+      "output": {
+        "description": "Output file path (default: <name>-edited.glb)",
+        "type": "string",
+      },
+    },
+    "required": [
+      "file",
+    ],
+    "type": "object",
+  },
+  "surface": "public",
+}
+`;
+
 exports[`CLI --describe schemas (drift detection) > vibe edit motion-overlay --describe 1`] = `
 {
   "cost": "low",

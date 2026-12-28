@@ -1,4 +1,4 @@
-/** model.inspect through the contract, on a machine without FFmpeg. */
+/** model.inspect and model.edit through the contract, on a machine without FFmpeg. */
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +24,37 @@ beforeAll(() => {
 afterAll(() => rmSync(cwd, { recursive: true, force: true }));
 
 const run = (operation: string, input: string) => executeOperation({ operation, params: { input } }, { cwd, via: "cli" });
+
+describe("model.edit", () => {
+  const edit = (params: Record<string, unknown>, outcome?: Record<string, unknown>) =>
+    executeOperation({ operation: "model.edit", params: { input: "model.glb", ...params }, ...(outcome ? { outcome } : {}) }, { cwd, via: "cli" });
+
+  it("writes a new GLB with a free receipt, and refuses an output that exists", async () => {
+    const result = await edit({ output: "small.glb", height: 1, origin: "ground" });
+    expect(result).toMatchObject({
+      ok: true,
+      receipt: {
+        status: "completed",
+        outputs: [{ mediaType: "model", mimeType: "model/gltf-binary" }],
+        cost: { usd: 0 },
+        result: { before: { size: [1, 2, 1] }, after: { size: [0.5, 1, 0.5] }, inspection: { status: "pass" } },
+      },
+    });
+    expect((await edit({ output: "small.glb", height: 1 })).ok).toBe(false);
+  });
+
+  it("refuses a request with no edit, or an output of another type", async () => {
+    const nothing = await edit({ output: "same.glb" });
+    expect(nothing.ok ? "" : nothing.failure.error).toMatch(/Nothing to do/);
+    expect((await edit({ output: "out.png", height: 1 })).ok).toBe(false);
+  });
+
+  it("is judged under an outcome contract by the glTF validator, not ffprobe", async () => {
+    const result = await edit({ output: "judged.glb", height: 1 }, { requirements: { format: "model/gltf-binary", artifactCount: 1 } });
+    expect(result.ok ? "" : result.failure.error).toBe("");
+    expect(JSON.stringify(result)).toContain("a valid 3D model");
+  });
+});
 
 describe("model.inspect", () => {
   it("recognizes a GLB by its bytes", () => {

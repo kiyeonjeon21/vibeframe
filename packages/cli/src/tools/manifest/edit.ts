@@ -8,6 +8,8 @@
  *   - `commands/ai-animated-caption.ts` + `commands/ai-image.ts`
  */
 
+import { resolve } from "node:path";
+
 import { z } from "zod";
 import { defineTool, type AnyTool, failedTool } from "../define-tool.js";
 import {
@@ -30,6 +32,7 @@ import {
   SPEED_RAMP_STYLES,
 } from "../../commands/edit-cmd.js";
 import { executeAnimatedCaption } from "../../commands/ai-animated-caption.js";
+import { editModelLines, executeEditModel, MODEL_ORIGINS } from "../../commands/_shared/model3d/edit.js";
 import { STT_KEYS_TEXT, sttSchema } from "./_stt.js";
 import { executeImageEdit } from "../../commands/ai-image.js";
 import { estimateImageCostUsd } from "../../commands/_shared/image-cost.js";
@@ -441,6 +444,39 @@ export const editUpscaleTool = defineTool({
   },
 });
 
+// ── edit_model ──────────────────────────────────────────────────────────────
+
+export const editModelTool = defineTool({
+  name: "edit_model",
+  category: "edit",
+  cost: "free",
+  title: "Edit 3D Model",
+  annotations: { readOnly: false, openWorld: false },
+  description:
+    "Edit a 3D model file (GLB) into a new GLB: simplify it to a triangle limit, scale it to a height in meters, and set its origin. Give at least one of maxTriangles, height and origin. Skeletons, clips and textures are kept. Free, local, no key. Run inspect_model first to see its size and triangles.",
+  schema: z.object({
+    file: z.string().describe("Path of the .glb file; it is never changed."),
+    output: z.string().optional().describe("Path of the new .glb file (default: <name>-edited.glb beside the source)"),
+    maxTriangles: z.number().int().positive().optional().describe("Simplify until about this many triangles are drawn"),
+    height: z.number().positive().optional().describe("Scale the whole model to this height in meters"),
+    origin: z.enum(MODEL_ORIGINS).optional().describe("ground: centered and standing on y = 0. center: its middle at the origin."),
+  }),
+  async execute(args, ctx) {
+    const result = await executeEditModel({
+      ...args,
+      file: resolve(ctx.workingDirectory, args.file),
+      output: args.output === undefined ? undefined : resolve(ctx.workingDirectory, args.output),
+    });
+    if (!result.success) return failedTool(result, "Model edit failed");
+    const { outputPath, before, after, warnings, inspection } = result;
+    return {
+      success: true,
+      data: { outputPath, before, after, warnings, inspection },
+      humanLines: [`✅ Model edited → ${outputPath}`, ...editModelLines(result)],
+    };
+  },
+});
+
 // ── edit_animated_caption ───────────────────────────────────────────────────
 
 export const editAnimatedCaptionTool = defineTool({
@@ -531,6 +567,7 @@ export const editTools: readonly AnyTool[] = [
   editReframeTool as unknown as AnyTool,
   editInterpolateTool as unknown as AnyTool,
   editUpscaleTool as unknown as AnyTool,
+  editModelTool as unknown as AnyTool,
   editAnimatedCaptionTool as unknown as AnyTool,
   editImageTool as unknown as AnyTool,
 ];

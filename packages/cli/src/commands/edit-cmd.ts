@@ -18,6 +18,7 @@
  *   edit image          - Image editing (Gemini, OpenAI, or Grok)
  *   edit interpolate    - Frame interpolation / slow motion (FFmpeg)
  *   edit upscale        - Video upscaling (FFmpeg)
+ *   edit model          - 3D model (GLB) triangles, height and origin (local)
  *
  * @dependencies ElevenLabs Scribe, Whisper, Claude, Gemini, Kling, FFmpeg
  */
@@ -44,6 +45,7 @@ import { executeSpeedRamp } from "./_shared/edit/speed-ramp.js";
 import { STT_OPTION_HELP, requireSttProvider, sttOptionOrExit } from "./_shared/transcription.js";
 import { executeReframe, REFRAME_FOCUS_MODES, type ReframeFocus } from "./_shared/edit/reframe.js";
 import { executeUpscale } from "./_shared/edit/upscale.js";
+import { editModelLines, editOptionProblem, executeEditModel, MODEL_ORIGINS, type ModelOrigin } from "./_shared/model3d/edit.js";
 import { executeInterpolate, INTERPOLATE_FACTORS } from "./_shared/edit/interpolate.js";
 
 export const editCommand = new Command("edit")
@@ -64,10 +66,11 @@ Examples:
   $ vibe edit motion-overlay video.mp4 "animated lower-third title" -o out.mp4
   $ vibe edit noise-reduce noisy.mp4 -o clean.mp4 --strength high
   $ vibe edit fade video.mp4 -o faded.mp4 --fade-in 1 --fade-out 1
+  $ vibe edit model robot.glb -o robot-stage.glb --height 1.8 --origin ground
 
 API Keys (varies by subcommand):
   No key needed       silence-cut, noise-reduce, fade, interpolate, text-overlay,
-                      upscale, grade --preset, reframe --focus center
+                      upscale, model, grade --preset, reframe --focus center
   ELEVENLABS_API_KEY or OPENAI_API_KEY  caption, jump-cut, speed-ramp (transcription; --stt picks)
   ANTHROPIC_API_KEY   grade --style, speed-ramp, reframe (Claude analysis)
   GOOGLE_API_KEY      image editing (Gemini, default)
@@ -734,6 +737,49 @@ editCommand
     }
   });
 
+// ── edit model (3D) ──────────────────────────────────────────────────────
+
+editCommand
+  .command("model")
+  .description("Edit a 3D model (GLB) into a new file: triangle count, height in meters, origin (local, free)")
+  .argument("<file>", "3D model file (.glb)")
+  .option("-o, --output <path>", "Output file path (default: <name>-edited.glb)")
+  .option("--max-triangles <count>", "Simplify until about this many triangles are drawn")
+  .option("--height <meters>", "Scale the whole model to this height")
+  .addOption(new Option("--origin <place>", "Move it to the origin: standing on the ground, or centered").choices([...MODEL_ORIGINS]))
+  .option("--dry-run", "Preview parameters without executing")
+  .action(async (file: string, options) => {
+    const startedAt = Date.now();
+    try {
+      rejectControlChars(file);
+      if (options.output) validateOutputPath(options.output);
+      const edit = {
+        file,
+        output: options.output as string | undefined,
+        maxTriangles: options.maxTriangles === undefined ? undefined : Number(options.maxTriangles),
+        height: options.height === undefined ? undefined : Number(options.height),
+        origin: options.origin as ModelOrigin | undefined,
+      };
+      const problem = editOptionProblem(edit);
+      if (problem) exitWithError(problem.failure);
+      if (options.dryRun) {
+        outputSuccess({ command: "edit model", startedAt, dryRun: true, data: { params: { ...edit, file: resolve(process.cwd(), file) } } });
+        return;
+      }
+      const result = await executeEditModel(edit);
+      if (!result.success) exitWithError(result.failure);
+      if (isJsonMode()) {
+        const { outputPath, before, after, warnings, inspection } = result;
+        outputSuccess({ command: "edit model", startedAt, warnings, data: { outputPath, before, after, inspection } });
+        return;
+      }
+      for (const line of editModelLines(result)) console.log(line);
+      console.log(chalk.green(`Output: ${result.outputPath}`));
+    } catch (error) {
+      exitWithError(failureFromError(error, "Model edit failed", { fallback: "general" }));
+    }
+  });
+
 // ── Cost-tier annotations ──────────────────────────────────────────────────
 // Applied at module-bottom so tier metadata stays next to the catalog.
 // These tiers feed schema/help output.
@@ -744,6 +790,8 @@ applyTiers(editCommand, {
   "text-overlay": "free",
   "interpolate": "free",
   "upscale": "free",
+  // free - local, no FFmpeg
+  "model": "free",
   // low - transcription / single LLM call
   "silence-cut": "low",
   "caption": "low",

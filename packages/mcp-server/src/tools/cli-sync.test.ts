@@ -112,6 +112,7 @@ const CLI_TO_MANIFEST: Record<string, string | null> = {
   "edit image":         "edit_image",
   "edit interpolate":   "edit_interpolate",
   "edit upscale": "edit_upscale",
+  "edit model": "edit_model",
   // audio
   "audio transcribe":  "audio_transcribe",
   "audio list-voices": null, // CLI-only: ElevenLabs voice list dump

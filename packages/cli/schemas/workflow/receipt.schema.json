@@ -88,7 +88,7 @@
       "required": ["id", "operation", "status", "artifacts", "cost"],
       "properties": {
         "id": { "$ref": "#/$defs/name" },
-        "operation": { "enum": ["approval", "image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.inspect", "video.generate"] },
+        "operation": { "enum": ["approval", "image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.edit", "model.inspect", "video.generate"] },
         "status": { "enum": ["pending", "running", "completed", "failed", "skipped", "waiting_approval", "not_run", "unknown", "rejected"] },
         "jobId": { "type": "string", "minLength": 1 },
         "executionId": { "type": "string", "pattern": "^exec_[0-9a-z]+_[0-9a-f]{8}$" },

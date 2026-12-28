@@ -85,10 +85,14 @@
     "kokoro-js": "^1.2.1"
   },
   "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
     "@types/node": "^20.11.0",
     "@vibeframe/ai-providers": "workspace:*",
     "ajv": "^8.17.1",
     "esbuild": "^0.24.0",
+    "meshoptimizer": "1.3.0",
     "tsx": "^4.21.0",
     "typescript": "^5.3.3",
     "vitest": "^1.2.2"

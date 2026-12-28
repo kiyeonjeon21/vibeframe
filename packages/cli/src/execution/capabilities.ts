@@ -12,6 +12,7 @@
 
 import { IMAGE_GENERATOR_PROVIDERS, LOCAL_IMAGE_PROVIDER, defaultModel, listModels } from "@vibeframe/ai-providers";
 
+import { MODEL_ORIGINS } from "../commands/_shared/model3d/edit.js";
 import {
   CONTRACT_VERSION,
   isOperationId,
@@ -244,6 +245,29 @@ function mediaTranscode(): CapabilityDescriptor {
   };
 }
 
+function modelEdit(): CapabilityDescriptor {
+  return {
+    schemaVersion: CONTRACT_VERSION,
+    operation: "model.edit",
+    capabilityVersion: "1",
+    description:
+      "Edit a 3D model (GLB) into a new GLB: simplify it to a triangle limit, scale it to a height in meters, and set its origin. At least one of maxTriangles, height and origin is needed. The receipt's result has the sizes before and after and the check of the new file.",
+    inputMediaTypes: [GLB_MIME],
+    outputMediaTypes: [GLB_MIME],
+    parameters: params(["input", "output"], {
+      input: { type: "string", minLength: 1, file: "input", description: "GLB file to edit; it is never changed." },
+      output: { type: "string", minLength: 1, file: "output", description: "Output file (.glb); must not exist yet." },
+      maxTriangles: { type: "integer", minimum: 1, description: "Simplify until about this many triangles are drawn. A model already below it keeps its geometry." },
+      height: { type: "number", minimum: 0.001, description: "Scale the whole model to this height in meters." },
+      origin: { type: "string", enum: [...MODEL_ORIGINS], description: "ground: centered and standing on y = 0. center: its middle at the origin." },
+    }),
+    providers: [],
+    executionMode: "sync",
+    cost: { ...LOCAL_COST, basis: "Runs on this machine; no provider is called." },
+    location: "local",
+  };
+}
+
 function modelInspect(): CapabilityDescriptor {
   return {
     schemaVersion: CONTRACT_VERSION,
@@ -306,6 +330,7 @@ const BUILDERS: Record<OperationId, () => CapabilityDescriptor> = {
   "media.thumbnail": mediaThumbnail,
   "media.inspect": mediaInspect,
   "media.transcode": mediaTranscode,
+  "model.edit": modelEdit,
   "model.inspect": modelInspect,
   "video.generate": videoGenerate,
 };

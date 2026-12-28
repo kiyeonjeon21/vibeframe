@@ -216,7 +216,7 @@ Tool names are MCP-side. Your host typically prefixes them (e.g. Claude shows th
 | `generate_sound_effect`             | SFX from prompt                              | ElevenLabs                                            |
 | `generate_thumbnail`                | Best thumbnail frame from a video            | Gemini                                                |
 
-### Editing (15)
+### Editing (16)
 
 | Tool                                     | Description                                                 |
 | ---------------------------------------- | ----------------------------------------------------------- |
@@ -231,6 +231,7 @@ Tool names are MCP-side. Your host typically prefixes them (e.g. Claude shows th
 | `edit_reframe`                           | Aspect-ratio reframe (e.g. 16:9 → 9:16)                     |
 | `edit_interpolate`                       | Frame interpolation / slow-mo                               |
 | `edit_upscale`                           | Resolution upscale (FFmpeg)                                 |
+| `edit_model`                             | 3D model (GLB) triangles, height, origin                    |
 | `edit_image`                             | Image editing (Gemini, OpenAI, Grok)                        |
 | `edit_noise_reduce`                      | Audio/video denoise                                         |
 | `edit_translate_srt`                     | Translate SRT subtitles                                     |

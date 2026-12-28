@@ -63,6 +63,7 @@ import { estimateImageCostUsd } from "../commands/_shared/image-cost.js";
 import { IMAGE_PROVIDER_ENV, IMAGE_PROVIDER_LABELS } from "../commands/_shared/image-jobs.js";
 import { VIDEO_PROVIDER_ENV, VIDEO_PROVIDER_LABELS } from "../commands/_shared/video-jobs.js";
 import { ffmpegToolsAvailable } from "../commands/_shared/ffmpeg-gate.js";
+import { editOptionProblem, executeEditModel, type EditModelOptions, type ModelOrigin } from "../commands/_shared/model3d/edit.js";
 import { executeInspectModel } from "../commands/_shared/model3d/inspect.js";
 import { putArtifact } from "../jobs/artifact-store.js";
 import { artifactTempDir } from "../jobs/paths.js";
@@ -88,7 +89,7 @@ import { writeImageFile } from "../utils/image-file.js";
 import { hasControlChars } from "../utils/input-validation.js";
 import { occupied, staysInside } from "../utils/path-confine.js";
 import { defaultProviderOrder, resolveProvider } from "../utils/provider-resolver.js";
-import { artifactFor, detectFileMime, mimeForExtension, validateOutput, type ExpectedOutput } from "./artifacts.js";
+import { artifactFor, detectFileMime, GLB_MIME, mimeForExtension, validateOutput, type ExpectedOutput } from "./artifacts.js";
 import { IMAGE_OUTPUT_TYPES, LOCAL_IMAGE_PROVIDER, MOCK_PROVIDER, executionModeOf, getCapability, listCapabilities } from "./capabilities.js";
 import {
   CONTRACT_VERSION,
@@ -694,6 +695,34 @@ async function prepareInspect(descriptor: CapabilityDescriptor, params: Params, 
   };
 }
 
+async function prepareModelEdit(descriptor: CapabilityDescriptor, params: Params, ctx: ExecutionContext): Promise<Prepared> {
+  const checked = await prepareInput(descriptor, params, ctx);
+  if ("failure" in checked) return checked;
+  const target = prepareOutput("model.edit", params, ctx, checked.input, descriptor.outputMediaTypes);
+  if ("failure" in target) return target;
+  const options: EditModelOptions = {
+    file: checked.input,
+    output: target.output,
+    maxTriangles: params.maxTriangles as number | undefined,
+    height: params.height as number | undefined,
+    origin: params.origin as ModelOrigin | undefined,
+  };
+  const problem = editOptionProblem(options);
+  if (problem) return refuse(problem.failure);
+  return {
+    run: async () => {
+      let result: Record<string, unknown> | undefined;
+      const outcome = await runToOutput(checked.input, target, "model edit", async () => {
+        const edited = await executeEditModel(options);
+        if (!edited.success) throw new Error(edited.error);
+        const { before, after, warnings, inspection } = edited;
+        result = { before, after, warnings, inspection };
+      });
+      return { ...outcome, ...(result ? { result } : {}) };
+    },
+  };
+}
+
 async function prepareModelInspect(descriptor: CapabilityDescriptor, params: Params, ctx: ExecutionContext): Promise<Prepared> {
   const checked = await prepareInput(descriptor, params, ctx);
   if ("failure" in checked) return checked;
@@ -801,6 +830,8 @@ function resolveTarget(descriptor: CapabilityDescriptor, params: Params): Target
       return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: true, prepare: prepareInspect } };
     case "media.transcode":
       return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: true, prepare: prepareTranscode } };
+    case "model.edit":
+      return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: false, prepare: prepareModelEdit } };
     case "model.inspect":
       return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: false, prepare: prepareModelInspect } };
   }
@@ -1339,12 +1370,13 @@ async function assess(request: ExecutionRequest, ctx: ExecutionContext): Promise
 /**
  * What refuses a request's outcome contract before anything runs: a first
  * attempt its spend limit cannot cover (outcomeSpendRefusal), or a machine
- * without FFmpeg, which measures every verdict.
+ * without FFmpeg, which measures every output but a 3D model.
  */
 function outcomeRefusal(operation: string, contract: OutcomeContract, estimate: CostEstimate): StructuredError | undefined {
   const spend = outcomeSpendRefusal(operation, contract, estimate);
   if (spend) return spend;
-  if (!ffmpegToolsAvailable()) {
+  const measured = getCapability(operation)?.outputMediaTypes.some((type) => type !== GLB_MIME) ?? true;
+  if (measured && !ffmpegToolsAvailable()) {
     return generalError("An outcome contract is measured with ffprobe and FFmpeg, and they are not installed.", "Install with: brew install ffmpeg (macOS) or apt install ffmpeg (Linux), or drop the outcome member.");
   }
   return undefined;
