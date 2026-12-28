@@ -29,7 +29,8 @@ import {
 import { ApiKeyError, requireConfiguredApiKey } from "../utils/api-key.js";
 import { getAudioDuration } from "../utils/audio.js";
 import { translateTexts } from "./_shared/translate-texts.js";
-import { parseTtsProviderName, resolveTtsProvider } from "./_shared/tts-resolve.js";
+import { parseTtsProviderName } from "./_shared/tts-providers.js";
+import { resolveTtsProvider } from "./_shared/tts-resolve.js";
 import type { ProviderErrorKind } from "@vibeframe/ai-providers";
 
 // ============================================================================
@@ -215,7 +216,7 @@ export interface DubOptions {
   source?: string;
   /** Voice for the chosen TTS provider. */
   voice?: string;
-  /** TTS provider: auto (default), elevenlabs, gemini, openai, kokoro. */
+  /** TTS provider: auto (default), elevenlabs, gemini, kokoro. */
   tts?: string;
   /** Transcription provider: auto (default), elevenlabs, openai. */
   stt?: string;

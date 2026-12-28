@@ -10,17 +10,14 @@ models_in_use:
   - gpt-image-2.6-sunburst      # image `2.6`
   - gpt-image-2.6-flare         # image `2.6-flare`
   - gpt-image-2                 # image `2`; shuts down 2027-02-10
-  - gpt-4o-mini-tts             # TTS default; shuts down 2027-01-06
   - whisper-1                   # transcription with word timestamps; shuts down 2027-02-26
-  - tts-1                       # TTS option; shuts down 2027-01-06
-  - tts-1-hd                    # TTS option; shuts down 2027-01-06
 models_recommended:
   - gpt-6-luna                  # cheaper text default candidate
 ---
 
 # OpenAI
 
-VibeFrame uses OpenAI for text tasks (storyboard drafts and revisions, narration script, SRT translation), image generation and editing on GPT Image, narration TTS, and Whisper transcription with word timestamps for captions and jump cuts.
+VibeFrame uses OpenAI for text tasks (storyboard drafts and revisions, narration script, SRT translation), image generation and editing on GPT Image, and Whisper transcription with word timestamps for captions and jump cuts.
 Several of these model IDs are already shut down or have shutdown dates inside the next six months.
 
 ## Models
@@ -42,8 +39,8 @@ Prices are USD per 1M input / output tokens on Standard processing unless noted.
 | `gpt-image-2` | image gen/edit | **Shuts down 2027-02-10**, replacement 2.6 | $8 / $30 (image tokens) | **In use** (`--model 2`). 1024x1024: $0.006 low, $0.053 medium, $0.211 high (docs) |
 | `gpt-image-1.5` | image gen/edit | **Shut down 2026-12-01** | - | Removed from the catalog 2026-12-13; absent from `/v1/models` (probe) |
 | `dall-e-3`, `dall-e-2` | image | **Shut down 2026-05-12** | - | No longer referenced. Absent from `/v1/models` (probe, docs) |
-| `gpt-4o-mini-tts` | TTS | **Snapshots shut down 2027-01-06** | $0.60 text in, $12 audio out | **In use, default.** Max 2000 input tokens (docs) |
-| `tts-1` / `tts-1-hd` | TTS | **Shut down 2027-01-06** | $15 / $30 per 1M chars | **In use** (opt-in) (docs) |
+| `gpt-4o-mini-tts` | TTS | **Snapshots shut down 2027-01-06** | $0.60 text in, $12 audio out | No longer used; removed 2026-12-29 (docs) |
+| `tts-1` / `tts-1-hd` | TTS | **Shut down 2027-01-06** | $15 / $30 per 1M chars | No longer used; removed 2026-12-29 (docs) |
 | `gpt-transcribe` | STT | GA | $0.0045 / min | Recommended file transcription model; no word timestamps documented (docs) |
 | `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` | STT | **Shut down 2027-02-26** | $0.006, $0.003 / min | `json` output only (docs) |
 | `whisper-1` | STT | **Shuts down 2027-02-26** | $0.006 / min | **In use.** The only model documented for word/segment timestamps (docs) |
@@ -55,7 +52,6 @@ Prices are USD per 1M input / output tokens on Standard processing unless noted.
   OpenAI's own docs now point new work at `POST /responses` (`input`, `text.format`, `reasoning.effort`, `max_output_tokens`) (docs).
 - Images: `POST /images/generations` (JSON) and `POST /images/edits` (multipart with repeated `image[]` parts plus optional `mask`, or JSON with `images: [{image_url | file_id}]`); the response is `data[].b64_json` for GPT Image models (docs).
   Up to 16 input images per edit for GPT Image models; mask and image must share format and size and be under 50 MB (docs).
-- TTS: `POST /audio/speech` with `model`, `input`, `voice`, optional `instructions`, `response_format` (default mp3), `speed`; body is raw audio (docs).
 - STT: `POST /audio/transcriptions` multipart with `file`, `model`, `response_format`, `timestamp_granularities[]`; 25 MB file limit; formats flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav, webm (docs).
 - Errors: JSON with an `error` object carrying a human-readable `message`; our image provider reads `error.message`, and the probe 400s below quote that message.
 
@@ -78,7 +74,6 @@ Prices are USD per 1M input / output tokens on Standard processing unless noted.
   `input_fidelity` must be omitted for `gpt-image-2` (docs).
   Transparent backgrounds need `background: "transparent"` with `png` or `webp` output (docs).
 - **Image pricing is token based**, so per-image cost varies by size and quality; Responses-only cached input rates do not apply to `/images/edits` (docs).
-- **TTS voices:** 13 voices on `gpt-4o-mini-tts` (`marin` and `cedar` recommended), but `tts-1`/`tts-1-hd` support only `alloy`, `ash`, `coral`, `echo`, `fable`, `onyx`, `nova`, `sage`, `shimmer` (docs).
 - **TTS has no `/audio/speech` successor.** The named replacement for every TTS model, `gpt-realtime-2.1-mini`, lists `v1/audio/speech` as not supported (docs).
 - **Word timestamps are Whisper-only.** The transcription guide says to use `whisper-1` for word or segment timestamps, `timestamp_granularities` requires `verbose_json`, and `gpt-4o-transcribe`/`-mini` accept only `json` (docs).
   `whisper-1` shuts down 2027-02-26 and its named replacements (`gpt-transcribe`, `gpt-live-transcribe`) document no word timestamps (docs).
@@ -94,16 +89,15 @@ Every model ID comes from the catalog (`packages/ai-providers/src/catalog/catalo
 - `packages/cli/src/commands/_shared/translate-texts.ts` - SRT and scene text translation on Chat Completions (`edit translate-srt`).
 - `packages/ai-providers/src/openai-image/OpenAIImageProvider.ts` - `GPTImageModel` (2.5 Sunburst, 2.5 Flare, 2, 1.5); default from the catalog (`gpt-image-2.5-sunburst`); JSON `/images/generations` and multipart `/images/edits` with `image[]`; quality `low`/`medium`/`high` only.
 - `packages/cli/src/commands/_shared/openai-image.ts` - CLI aliases to catalog IDs for cost estimates; unknown aliases resolve to the default.
-- `packages/ai-providers/src/openai-tts/OpenAiTtsProvider.ts` - `gpt-4o-mini-tts` default, `tts-1`/`tts-1-hd` opt-in; rejects voices `tts-1` does not support.
+- `packages/cli/src/commands/_shared/tts-providers.ts` - refuses `openai` as a narration provider, with the reason and the alternatives.
 - `packages/ai-providers/src/whisper/WhisperProvider.ts` - `whisper-1`, `verbose_json`, `timestamp_granularities[]`; captions, `edit jump-cut`, and every other transcribing command reach it with `--stt openai`, or with `--stt auto` when no ElevenLabs key is set (`packages/cli/src/commands/_shared/transcription.ts`).
-- Cost metering: `openai-text.ts` records Responses `usage.input_tokens` / `usage.output_tokens` (reasoning tokens are part of output), `translate-texts.ts` records Chat Completions `usage.prompt_tokens` / `usage.completion_tokens` (code). Whisper is billed per minute ($0.006, Models table), from the `verbose_json` `duration` when present, else the uploaded WAV/MP3 length, else the last timestamp (marked estimated). `tts-1`/`tts-1-hd` are billed per character ($15 / $30 per 1M). `gpt-4o-mini-tts` bills audio tokens that `/audio/speech` does not report, so the catalog leaves it unpriced and its cost is reported as the tier upper bound with `costEstimated: true`.
+- Cost metering: `openai-text.ts` records Responses `usage.input_tokens` / `usage.output_tokens` (reasoning tokens are part of output), `translate-texts.ts` records Chat Completions `usage.prompt_tokens` / `usage.completion_tokens` (code). Whisper is billed per minute ($0.006, Models table), from the `verbose_json` `duration` when present, else the uploaded WAV/MP3 length, else the last timestamp (marked estimated).
 
 ## Recommended changes
 
 1. Widen the quality type to the 2.5 and 2.6 models' `xhigh`/`max` and custom `WxH` sizes, and consider 2.6 Sunburst as the default before `gpt-image-2` shuts down on 2027-02-10.
-2. Plan the TTS exit before 2027-01-06: no documented model will serve `/audio/speech`. Decided 2026-10-28: Gemini TTS (`--tts gemini`) was added and `--tts auto` now tries it before OpenAI; OpenAI TTS stays until the shutdown and is removed then.
-3. Remove Whisper before 2027-02-26, since `whisper-1` is the only documented word-timestamp model. ElevenLabs Scribe v2 is the word-timing source now (first choice of `--stt auto`, see `elevenlabs.md`); check `gpt-transcribe` live for `verbose_json` support before keeping an OpenAI option.
-4. Move narration script and storyboard drafts from Chat Completions `json_object` to the Responses text contract with `json_schema` (`strict: true`), as `storyboard revise` already does, and drop the `segments` wrapper prompt.
+2. Remove Whisper before 2027-02-26, since `whisper-1` is the only documented word-timestamp model. ElevenLabs Scribe v2 is the word-timing source now (first choice of `--stt auto`, see `elevenlabs.md`); check `gpt-transcribe` live for `verbose_json` support before keeping an OpenAI option.
+3. Move narration script and storyboard drafts from Chat Completions `json_object` to the Responses text contract with `json_schema` (`strict: true`), as `storyboard revise` already does, and drop the `segments` wrapper prompt.
 
 ## Sources
 

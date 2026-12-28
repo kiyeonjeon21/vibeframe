@@ -18,14 +18,14 @@ describe("planBuildElicitation", () => {
     expect(Object.keys(form!.requestedSchema.properties)).toEqual(["narration"]);
   });
 
-  it("offers kokoro, openai, and elevenlabs narration choices", () => {
+  it("offers kokoro, gemini, and elevenlabs narration choices", () => {
     const form = planBuildElicitation({});
     const narration = form!.requestedSchema.properties.narration as {
       enum: string[];
       enumNames: string[];
     };
-    expect(narration.enum).toEqual(["kokoro", "gemini", "openai", "elevenlabs"]);
-    expect(narration.enumNames).toHaveLength(4);
+    expect(narration.enum).toEqual(["kokoro", "gemini", "elevenlabs"]);
+    expect(narration.enumNames).toHaveLength(3);
   });
 
   it("skips the narration question when narration is skipped entirely", () => {
@@ -71,9 +71,9 @@ describe("applyElicitationAnswers", () => {
     expect(next.imageProvider).toBeUndefined();
   });
 
-  it("maps openai narration independently of the backdrop choice", () => {
-    const next = applyElicitationAnswers(empty, { narration: "openai", backdrop_images: "skip" });
-    expect(next.ttsProvider).toBe("openai");
+  it("maps gemini narration independently of the backdrop choice", () => {
+    const next = applyElicitationAnswers(empty, { narration: "gemini", backdrop_images: "skip" });
+    expect(next.ttsProvider).toBe("gemini");
     expect(next.skipBackdrop).toBe(true);
     expect(next.imageProvider).toBeUndefined();
   });

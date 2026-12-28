@@ -10,7 +10,7 @@
 import { resolve } from "node:path";
 import { z } from "zod";
 import { defineTool, type AnyTool, failedTool } from "../define-tool.js";
-import { TTS_PROVIDER_NAMES } from "../../commands/_shared/tts-providers.js";
+import { ttsProviderSchema } from "../_shared/tts-schema.js";
 import { executeMotion, MOTION_MODEL_CHOICES } from "../../commands/ai-motion.js";
 import {
   executeSpeech,
@@ -102,12 +102,12 @@ export const generateNarrationTool = defineTool({
   title: "Generate Narration Audio",
   annotations: { readOnly: false, openWorld: true },
   description:
-    "Generate narration from text. Providers: elevenlabs (premium cloud voices), gemini (cloud voices on the Google API key), openai (fast cloud voice), kokoro (free, local; first use downloads ~90 MB). Default auto: the first of ElevenLabs, Gemini, OpenAI whose key is set, else Kokoro.",
+    "Generate narration from text. Providers: elevenlabs (premium cloud voices), gemini (cloud voices on the Google API key), kokoro (free, local; first use downloads ~90 MB). Default auto: the first of ElevenLabs, Gemini whose key is set, else Kokoro.",
   schema: z.object({
     text: z.string().describe("Narration text to convert to speech"),
-    provider: z.enum(TTS_PROVIDER_NAMES).optional().describe("TTS provider (default: auto)"),
+    provider: ttsProviderSchema.optional().describe("TTS provider (default: auto)"),
     output: z.string().optional().describe("Output audio file path (default: narration.mp3, or .wav for Gemini and Kokoro)"),
-    voice: z.string().optional().describe("Voice: ElevenLabs name or ID, Gemini voice (e.g. Kore), OpenAI voice (e.g. marin), or Kokoro voice (e.g. af_heart)"),
+    voice: z.string().optional().describe("Voice: ElevenLabs name or ID, Gemini voice (e.g. Kore), or Kokoro voice (e.g. af_heart)"),
     model: z.string().optional().describe("Model alias for the provider (ElevenLabs: v3, multilingual, flash; Gemini: flash, lite)"),
   }),
   async execute(args, ctx) {

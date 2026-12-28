@@ -13,11 +13,10 @@ import { costCapRetries, resolveCostCap } from "./_shared/build-budget.js";
 import { BEAT_SELECTION_HELP } from "./_shared/beat-selection.js";
 import { FORCE_HELP, parseForce } from "./_shared/build-force.js";
 import { BUILD_VIDEO_PROVIDERS } from "./_shared/build-video-providers.js";
-import { TTS_PROVIDER_NAMES } from "./_shared/tts-providers.js";
+import { TTS_PROVIDER_NAMES, asTtsProviderName, unknownTtsProviderMessage } from "./_shared/tts-providers.js";
 
 const VALID_STAGES: BuildStage[] = ["assets", "transcript", "compose", "sync", "render", "all"];
 const VALID_MODES = ["agent", "batch", "auto"] as const;
-const VALID_TTS_PROVIDERS = TTS_PROVIDER_NAMES;
 const VALID_IMAGE_PROVIDERS = ["openai", "gemini", "grok"] as const;
 const VALID_VIDEO_PROVIDERS = BUILD_VIDEO_PROVIDERS;
 const VALID_MUSIC_PROVIDERS = ["elevenlabs", "replicate"] as const;
@@ -33,7 +32,7 @@ export const planCommand = new Command("plan")
   .option("--skip-backdrop", "Don't include backdrop image generation in the plan")
   .option("--skip-video", "Don't include video generation in the plan")
   .option("--skip-music", "Don't include music generation in the plan")
-  .option("--tts <provider>", `TTS provider: ${VALID_TTS_PROVIDERS.join("|")}`)
+  .option("--tts <provider>", `TTS provider: ${TTS_PROVIDER_NAMES.join("|")}`)
   .option("--voice <id>", "Voice id")
   .option("--image-provider <name>", `Image provider: ${VALID_IMAGE_PROVIDERS.join("|")}`)
   .option("--video-provider <name>", `Video provider: ${VALID_VIDEO_PROVIDERS.join("|")}`)
@@ -61,7 +60,8 @@ export const planCommand = new Command("plan")
     if (!VALID_MODES.includes(mode as (typeof VALID_MODES)[number])) {
       exitWithError(usageError(`Invalid --mode: ${mode}`, "Must be one of: agent, batch, auto"));
     }
-    const ttsProvider = parseOptionalProvider(options.tts, VALID_TTS_PROVIDERS, "tts");
+    const ttsProvider = options.tts === undefined ? undefined : asTtsProviderName(options.tts);
+    if (options.tts !== undefined && !ttsProvider) exitWithError(usageError(unknownTtsProviderMessage(options.tts)));
     const videoProvider = parseOptionalProvider(
       options.videoProvider,
       VALID_VIDEO_PROVIDERS,

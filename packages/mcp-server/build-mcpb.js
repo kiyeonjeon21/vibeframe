@@ -228,7 +228,7 @@ const manifest = {
     openai_api_key: {
       type: "string",
       title: "OpenAI API key",
-      description: "Optional. Backdrop image generation and fast cloud narration (gpt-4o-mini-tts).",
+      description: "Optional. Backdrop image generation and caption transcription.",
       sensitive: true,
       required: false,
     },

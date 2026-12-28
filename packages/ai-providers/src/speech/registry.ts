@@ -3,7 +3,6 @@
 import { ElevenLabsProvider } from "../elevenlabs/ElevenLabsProvider.js";
 import { GeminiTtsProvider } from "../gemini/gemini-tts.js";
 import { KokoroProvider } from "../kokoro/KokoroProvider.js";
-import { OpenAiTtsProvider } from "../openai-tts/OpenAiTtsProvider.js";
 import { ProviderError } from "../shared/errors.js";
 import type { SpeechGenerator } from "./contract.js";
 
@@ -12,7 +11,7 @@ import type { SpeechGenerator } from "./contract.js";
  * with a configured key wins, and keyless Kokoro comes last. Each provider's
  * `speech` resolver priority (`defineProvider`) follows the same order.
  */
-export const SPEECH_GENERATOR_PROVIDERS = ["elevenlabs", "gemini", "openai", "kokoro"] as const;
+export const SPEECH_GENERATOR_PROVIDERS = ["elevenlabs", "gemini", "kokoro"] as const;
 export type SpeechGeneratorProvider = (typeof SPEECH_GENERATOR_PROVIDERS)[number];
 
 /** A ready speech generator for `provider`. Kokoro runs locally and needs no key. */
@@ -22,11 +21,9 @@ export async function createSpeechGenerator(provider: string, apiKey?: string): 
       ? new ElevenLabsProvider()
       : provider === "gemini"
         ? new GeminiTtsProvider()
-        : provider === "openai"
-          ? new OpenAiTtsProvider()
-          : provider === "kokoro"
-            ? new KokoroProvider()
-            : undefined;
+        : provider === "kokoro"
+          ? new KokoroProvider()
+          : undefined;
   if (!generator) {
     throw new ProviderError({
       kind: "invalid-request",

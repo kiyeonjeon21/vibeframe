@@ -10,8 +10,6 @@
  *     set: a dedicated TTS key signals intent.
  *   - **Gemini** - cloud `gemini-3.8-flash-tts` on `GOOGLE_API_KEY`, about
  *     $0.0135/min of audio. Next when a Google key is set.
- *   - **OpenAI** - cloud gpt-4o-mini-tts on `OPENAI_API_KEY`, which shuts
- *     down on 2027-01-06.
  *   - **Kokoro** - local Apache 2.0 model, free, ~90MB first-call download.
  *     The fallback for key-less users.
  *
@@ -25,9 +23,7 @@ import { getApiKey, getConfiguredApiKey } from "../../utils/api-key.js";
 import { ApiKeyError } from "../../utils/api-key-error.js";
 import {
   TTS_PROVIDER_KEYS,
-  asTtsProviderName,
   pickTtsProvider,
-  TTS_PROVIDER_NAMES,
   type ResolvedTtsProvider,
   type TtsProviderName,
 } from "./tts-providers.js";
@@ -38,9 +34,8 @@ export type { ResolvedTtsProvider, TtsProviderName } from "./tts-providers.js";
 export interface TtsCallOptions {
   /**
    * Provider-specific voice id. ElevenLabs takes voice names/ids
-   * (`"rachel"`, `"21m00Tcm..."`), Gemini prebuilt names (`"Kore"`), OpenAI
-   * voices (`"marin"`), Kokoro voice ids (`"af_heart"`). The router does not
-   * map between them.
+   * (`"rachel"`, `"21m00Tcm..."`), Gemini prebuilt names (`"Kore"`), Kokoro
+   * voice ids (`"af_heart"`). The router does not map between them.
    */
   voice?: string;
   /** Speaking speed multiplier (Kokoro: 0.5-2; ElevenLabs: 0.7-1.2; Gemini: a pace direction). */
@@ -131,15 +126,4 @@ export class TtsKeyMissingError extends ApiKeyError {
     this.message = `${label} API key required (${envVar}). Run 'vibe setup', set ${envVar} in .env, or pass --tts kokoro for local synthesis.`;
     this.name = "TtsKeyMissingError";
   }
-}
-
-/**
- * Validate a free-form `--tts <value>` against {@link TtsProviderName}.
- * `flag` names the option in the error (`generate narration` calls it `--provider`).
- */
-export function parseTtsProviderName(value: string | undefined, flag = "--tts"): TtsProviderName {
-  if (!value) return "auto";
-  const name = asTtsProviderName(value);
-  if (name) return name;
-  throw new Error(`Invalid ${flag}: ${value}. Valid: ${TTS_PROVIDER_NAMES.join(", ")}.`);
 }

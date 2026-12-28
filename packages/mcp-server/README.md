@@ -142,8 +142,8 @@ The server prefers asking over silently picking defaults:
 
 - On hosts that support **MCP elicitation** (Claude Code 2.1.76+), the `build`
   tool opens a native form before the build starts for any choice the call
-  left unspecified: narration provider (Kokoro free/local, Gemini TTS, OpenAI's
-  gpt-4o-mini-tts, or ElevenLabs), backdrop image generation (skip vs paid
+  left unspecified: narration provider (Kokoro free/local, Gemini TTS,
+  or ElevenLabs), backdrop image generation (skip vs paid
   OpenAI), and a max cost cap.
   Declining cancels the build before any provider spend. Set
   `VIBE_MCP_ELICIT=off` in the server env to disable the form (headless and
@@ -213,7 +213,7 @@ Tool names are MCP-side. Your host typically prefixes them (e.g. Claude shows th
 | `generate_model`                    | 3D model (GLB) from images (long-running)    | TRELLIS, Tripo, Meshy via fal.ai                      |
 | `generate_rig`                      | Skeleton and clips for a GLB (long-running)  | Meshy via fal.ai                                      |
 | `generate_motion`                   | Generate standalone designed motion graphics | Claude or Gemini + Remotion                           |
-| `generate_narration`                | Text-to-speech                               | ElevenLabs, Gemini, OpenAI, Kokoro (local)            |
+| `generate_narration`                | Text-to-speech                               | ElevenLabs, Gemini, Kokoro (local)                    |
 | `generate_music`                    | AI background music                          | ElevenLabs, Replicate MusicGen                        |
 | `generate_sound_effect`             | SFX from prompt                              | ElevenLabs                                            |
 | `generate_thumbnail`                | Best thumbnail frame from a video            | Gemini                                                |

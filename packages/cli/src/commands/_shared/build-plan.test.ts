@@ -598,6 +598,53 @@ ${cue}video: "Slow product camera push."
     );
   });
 
+  describe("a narration provider VibeFrame no longer has", () => {
+    const storyboard = (frontmatter = "") => `${frontmatter}# Promo
+
+## Beat hook - Hook
+
+\`\`\`yaml
+narration: "Type a YAML."
+\`\`\`
+`;
+    const refusal = expect.objectContaining({
+      severity: "error",
+      code: "UNKNOWN_BUILD_NARRATION_PROVIDER",
+      beatId: "hook",
+      message: expect.stringContaining("shut down on 2027-01-06; use gemini"),
+    });
+
+    it.each([
+      ["--tts", { ttsProvider: "openai" }, "", undefined],
+      ["the storyboard", {}, "---\nproviders:\n  tts: openai\n---\n", undefined],
+      ["vibe.config.json", {}, "", { schemaVersion: "1", name: "promo", providers: { narration: "openai" } }],
+    ])("is refused from %s instead of changing the voice", async (_from, opts, frontmatter, config) => {
+      const dir = await makeProject();
+      await writeFile(resolve(dir, "STORYBOARD.md"), storyboard(frontmatter), "utf-8");
+      if (config) await writeFile(resolve(dir, "vibe.config.json"), JSON.stringify(config), "utf-8");
+
+      const plan = await createBuildPlan({ projectDir: dir, stage: "assets", ...opts });
+
+      expect(plan.status).toBe("invalid");
+      expect(plan.validation.issues).toContainEqual(refusal);
+      expect(plan.warnings.join(" ")).not.toContain("no key/config");
+    });
+
+    it("does not stop a project whose narration is already made, or skipped", async () => {
+      const dir = await makeProject();
+      await writeFile(resolve(dir, "STORYBOARD.md"), storyboard(), "utf-8");
+
+      const skipped = await createBuildPlan({ projectDir: dir, stage: "assets", ttsProvider: "openai", skipNarration: true });
+      expect(skipped.validation.issues).not.toContainEqual(refusal);
+
+      await mkdir(resolve(dir, "assets"), { recursive: true });
+      await writeFile(resolve(dir, "assets/narration-hook.mp3"), "audio", "utf-8");
+      const made = await createBuildPlan({ projectDir: dir, stage: "assets", ttsProvider: "openai" });
+      expect(made.beats[0].assets.narration?.willGenerate).toBe(false);
+      expect(made.validation.issues).not.toContainEqual(refusal);
+    });
+  });
+
   it("returns an invalid plan with validation recovery commands", async () => {
     const dir = await makeProject();
     await writeFile(
@@ -646,6 +693,6 @@ describe("narrationCostUsd", () => {
 
   it("charges paid providers their per-beat rate", () => {
     expect(narrationCostUsd("elevenlabs")).toBe(0.05);
-    expect(narrationCostUsd("openai")).toBe(0.01);
+    expect(narrationCostUsd("gemini")).toBe(0.01);
   });
 });

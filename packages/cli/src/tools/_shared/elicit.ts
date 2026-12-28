@@ -21,7 +21,7 @@ export interface BuildChoiceArgs {
   maxCostUsd?: number;
 }
 
-const NARRATION_CHOICES = ["kokoro", "gemini", "openai", "elevenlabs"] as const;
+const NARRATION_CHOICES = ["kokoro", "gemini", "elevenlabs"] as const;
 const BACKDROP_CHOICES = ["skip", "openai"] as const;
 
 /**
@@ -48,7 +48,6 @@ export function planBuildElicitation(args: BuildChoiceArgs): ElicitForm | null {
       enumNames: [
         "Kokoro - free, runs on this machine (first use downloads a ~90 MB voice model; slower)",
         "Gemini - cloud voices, uses your Google API key (~$0.02 per video)",
-        "OpenAI - fast cloud voice, uses your OpenAI API key (~$0.02 per video)",
         "ElevenLabs - premium cloud voices, uses your ElevenLabs credits",
       ],
     };

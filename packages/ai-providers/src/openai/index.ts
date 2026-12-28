@@ -2,17 +2,16 @@ export { OpenAIProvider, openaiProvider } from "./OpenAIProvider.js";
 
 import { defineProvider } from "../define-provider.js";
 
-// "openai" is the user-facing provider id (`-p openai`). Internally four
+// "openai" is the user-facing provider id (`-p openai`). Internally three
 // classes back this single id: OpenAIProvider (chat/LLM), OpenAIImageProvider
-// (gpt-image-2.5), OpenAiTtsProvider (gpt-4o-mini-tts speech), and
-// WhisperProvider (transcription). The metadata layer stays user-facing;
+// (gpt-image-2.5), and WhisperProvider (transcription). The metadata layer stays user-facing;
 // the class wiring is in commands/_shared/*.
 defineProvider({
   id: "openai",
   label: "OpenAI",
   apiKey: "openai",
-  kinds: ["llm", "image", "transcription", "speech"],
-  resolverPriority: { image: 1, speech: 3, transcription: 2 },
+  kinds: ["llm", "image", "transcription"],
+  resolverPriority: { image: 1, transcription: 2 },
   commandsUnlocked: [
     "generate image -p openai",
     "edit image -p openai",

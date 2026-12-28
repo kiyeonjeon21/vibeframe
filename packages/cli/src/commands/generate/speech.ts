@@ -1,7 +1,7 @@
 /**
  * @module generate/speech
  * @description `vibe generate narration` (alias `voiceover`) — text to
- * speech on ElevenLabs, Gemini, OpenAI, or local Kokoro, through the same TTS
+ * speech on ElevenLabs, Gemini, or local Kokoro, through the same TTS
  * resolver scenes and builds use.
  */
 
@@ -15,8 +15,8 @@ import { defaultOutputPath } from "../_shared/default-output.js";
 import { spinner as createSpinner, isJsonMode, outputSuccess, exitWithError, printWarnings, providerFailure, usageError } from "../output.js";
 import { retiringModelWarnings } from "../../utils/model-lifecycle.js";
 import { rejectControlChars, validateOutputPath } from "../validate.js";
-import { parseTtsProviderName, resolveTtsProvider } from "../_shared/tts-resolve.js";
-import { TTS_PROVIDER_KEYS, type TtsProviderName } from "../_shared/tts-providers.js";
+import { resolveTtsProvider } from "../_shared/tts-resolve.js";
+import { TTS_PROVIDER_KEYS, parseTtsProviderName, type TtsProviderName } from "../_shared/tts-providers.js";
 import { ApiKeyError } from "../../utils/api-key.js";
 import { narrationCostUsd } from "../_shared/build-plan.js";
 import { withTake, type TakeContext } from "../../takes/record.js";
@@ -27,7 +27,7 @@ export interface ExecuteSpeechOptions {
   text: string;
   output?: string;
   voice?: string;
-  /** auto (default): ElevenLabs, Gemini, then OpenAI, whichever key is set first, else local Kokoro. */
+  /** auto (default): ElevenLabs, then Gemini, whichever key is set first, else local Kokoro. */
   provider?: string;
   /** Catalog model ID or alias for the chosen provider. */
   model?: string;
@@ -78,7 +78,7 @@ export async function executeSpeech(options: ExecuteSpeechOptions): Promise<Exec
 async function runSpeech(options: ExecuteSpeechOptions): Promise<ExecuteSpeechResult> {
   let tts: Awaited<ReturnType<typeof resolveTtsProvider>>;
   try {
-    tts = await resolveTtsProvider(parseTtsProviderName(options.provider, "provider"));
+    tts = await resolveTtsProvider(parseTtsProviderName(options.provider));
   } catch (error) {
     // A missing key (TtsKeyMissingError is an ApiKeyError) is reported by the
     // caller as API_KEY_MISSING, not as a provider auth rejection.
@@ -112,13 +112,13 @@ export function registerNarrationCommand(parent: Command): void {
   parent
     .command("narration")
     .alias("voiceover")
-    .description("Generate narration from text (ElevenLabs, Gemini, OpenAI, or local Kokoro)")
+    .description("Generate narration from text (ElevenLabs, Gemini, or local Kokoro)")
     .argument("[text]", "Narration text (interactive if omitted)")
-    .option("-p, --provider <provider>", "auto (default: the first of ElevenLabs, Gemini, OpenAI with a key, else local Kokoro), elevenlabs, gemini, openai, kokoro", "auto")
+    .option("-p, --provider <provider>", "auto (default: the first of ElevenLabs, Gemini with a key, else local Kokoro), elevenlabs, gemini, kokoro", "auto")
     .option("-k, --api-key <key>", "API key for the chosen provider")
     .option("-o, --output <path>", "Output audio file path (default: narration.mp3, or .wav for Gemini and Kokoro)")
-    .option("--voice <id>", "Voice: ElevenLabs name or ID (default Rachel), Gemini voice (default Kore), OpenAI voice (default marin), Kokoro voice (default af_heart)")
-    .option("-m, --model <model>", "Model: ElevenLabs v3 (default), multilingual, flash; Gemini flash (default), lite; OpenAI gpt-4o-mini-tts, tts-1")
+    .option("--voice <id>", "Voice: ElevenLabs name or ID (default Rachel), Gemini voice (default Kore), Kokoro voice (default af_heart)")
+    .option("-m, --model <model>", "Model: ElevenLabs v3 (default), multilingual, flash; Gemini flash (default), lite")
     .option("--speed <n>", "Speaking speed multiplier")
     .option("--dry-run", "Preview parameters without executing")
     .action(async (text: string | undefined, options) => {
@@ -135,7 +135,7 @@ export function registerNarrationCommand(parent: Command): void {
       if (options.output) validateOutputPath(options.output);
       let provider: TtsProviderName;
       try {
-        provider = parseTtsProviderName(options.provider, "--provider");
+        provider = parseTtsProviderName(options.provider);
       } catch (error) {
         exitWithError(usageError(error instanceof Error ? error.message : String(error)));
       }

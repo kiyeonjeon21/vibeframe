@@ -104,16 +104,6 @@ describe("vibe generate narration reports what the call consumed", () => {
     expect(result).not.toHaveProperty("costEstimated");
   });
 
-  it("-p openai (gpt-4o-mini-tts, unpriced): the tier upper bound, flagged as an estimate", async () => {
-    process.env.OPENAI_API_KEY = "test-openai";
-    net.on("POST", "api.openai.com", /^\/v1\/audio\/speech$/, () => new Response(Buffer.from("ID3fake"), { headers: { "content-type": "audio/mpeg" } }));
-    const { result } = await runCli(generate(registerNarrationCommand), ["narration", TEXT, "-p", "openai", "-o", join(dir, "n.mp3")]);
-
-    expect(result.costUsd).toBe(lookupCostEstimateUpperBound("generate narration"));
-    expect(result.costEstimated).toBe(true);
-    expect(result.warnings).toEqual(expect.arrayContaining([expect.stringContaining("no list price for openai gpt-4o-mini-tts")]));
-  });
-
   it("a dry run still reports the tier upper bound, not metered usage", async () => {
     process.env.ELEVENLABS_API_KEY = "test-elevenlabs";
     const { result } = await runCli(generate(registerNarrationCommand), ["narration", TEXT, "-p", "elevenlabs", "--dry-run"]);

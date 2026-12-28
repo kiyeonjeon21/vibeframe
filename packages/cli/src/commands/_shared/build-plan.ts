@@ -45,7 +45,7 @@ import {
   type AssetFreshness,
 } from "./build-asset-metadata.js";
 import { augmentBackdropPrompt } from "./build-backdrop-prompt.js";
-import { TTS_PROVIDER_KEYS, asTtsProviderName, pickTtsProvider } from "./tts-providers.js";
+import { TTS_PROVIDER_KEYS, asTtsProviderName, pickTtsProvider, unknownTtsProviderMessage } from "./tts-providers.js";
 import {
   beatCharacterNames,
   parseStoryboard,
@@ -258,9 +258,7 @@ export async function buildVideoCostUsd(
 }
 const MUSIC_COST_USD = 0.5;
 const ELEVENLABS_NARRATION_COST_USD = 0.05;
-/** gpt-4o-mini-tts is ~$0.015/min of audio; a beat is ~10–20s. Includes retry headroom. */
-const OPENAI_NARRATION_COST_USD = 0.01;
-/** gemini-3.8-flash-tts is ~$0.0135/min of audio until 2026-12-31, then ~$0.027; same headroom as OpenAI. */
+/** gemini-3.8-flash-tts is ~$0.0135/min of audio until 2026-12-31, then ~$0.027; a beat is ~10-20s. Includes retry headroom. */
 const GEMINI_NARRATION_COST_USD = 0.01;
 
 /**
@@ -272,7 +270,6 @@ const GEMINI_NARRATION_COST_USD = 0.01;
 export function narrationCostUsd(provider: string | undefined): number {
   if (provider === "elevenlabs") return ELEVENLABS_NARRATION_COST_USD;
   if (provider === "gemini") return GEMINI_NARRATION_COST_USD;
-  if (provider === "openai") return OPENAI_NARRATION_COST_USD;
   return 0;
 }
 
@@ -743,6 +740,18 @@ export async function createBuildPlan(opts: CreateBuildPlanOptions): Promise<Bui
         message: `Beat "${beat.id}": ${unknownVideoProviderMessage(provider)}`,
       });
     }
+    // Nor does it change the narrator's voice. Narration already made is kept.
+    for (const beat of beats) {
+      const narration = beat.assets.narration;
+      if (!narration || !(narration.willGenerate || narration.willCopyFromCache)) continue;
+      if (asTtsProviderName(narration.provider)) continue;
+      validationIssues.push({
+        severity: "error",
+        code: "UNKNOWN_BUILD_NARRATION_PROVIDER",
+        beatId: beat.id,
+        message: `Beat "${beat.id}": ${unknownTtsProviderMessage(narration.provider)}`,
+      });
+    }
   }
   validationIssues.push(...videoSettingIssues);
   const validationOk = !validationIssues.some((issue) => issue.severity === "error");
@@ -1161,9 +1170,20 @@ async function resolveNarrationProvider(
   projectDir: string
 ): Promise<ProviderResolution> {
   // pickTtsProvider, as resolveTtsProvider uses it: an explicit choice wins; auto takes
-  // the first speech provider with a key (ElevenLabs, Gemini, OpenAI), then
-  // local Kokoro. An unknown value is treated as auto.
-  const preferred = asTtsProviderName(input.value.toLowerCase()) ?? "auto";
+  // the first speech provider with a key (ElevenLabs, Gemini), then local Kokoro.
+  const preferred = asTtsProviderName(input.value);
+  if (!preferred) {
+    // No key to name for a provider that does not exist; validation reports it.
+    return {
+      kind: "narration",
+      requested: input.requested,
+      resolved: input.value.trim().toLowerCase(),
+      source: input.source,
+      requiresKey: false,
+      configured: false,
+      retryWith: [],
+    };
+  }
   const hasKey = async ({ configKey }: { configKey: string }) =>
     Boolean(await getApiKeyFromConfig(configKey, { cwd: projectDir }));
   const resolved = await pickTtsProvider(preferred, hasKey);

@@ -42,7 +42,7 @@ const COST_REPORTING: Record<string, { reporting: Reporting; how: string }> = {
   "job submit": { reporting: "estimate", how: "0: submitting bills nothing; the runtime runs the job and records its cost on the job, its receipt, and its take" },
   "job retry": { reporting: "estimate", how: "0: queueing bills nothing; a paid job submitted again is billed again, and the runtime records that cost on the job, its receipt, and its take" },
   "job approve": { reporting: "estimate", how: "0: approving only queues the job, as job submit; the runtime runs it and records its cost on the job, its receipt, and its take" },
-  "generate narration": { reporting: "metered", how: "TTS characters or Gemini audio seconds; gpt-4o-mini-tts is unpriced" },
+  "generate narration": { reporting: "metered", how: "TTS characters or Gemini audio seconds" },
   "generate sound-effect": { reporting: "metered", how: "requested seconds, else the measured MP3 length" },
   "generate music": { reporting: "metered", how: "requested seconds; Replicate MusicGen is unpriced" },
   "generate motion": { reporting: "metered", how: "LLM tokens" },

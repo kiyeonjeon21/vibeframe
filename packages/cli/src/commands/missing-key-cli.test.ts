@@ -71,7 +71,7 @@ const CASES: Array<{ args: string[]; envVar: string; ffmpeg?: boolean }> = [
   // Previously API_ERROR: the executor returned its own "X required" string.
   { args: ["generate", "motion", "a title"], envVar: "ANTHROPIC_API_KEY" },
   // Previously AUTH_ERROR: a missing key is not a rejected key.
-  { args: ["generate", "narration", "hi", "-p", "openai"], envVar: "OPENAI_API_KEY" },
+  { args: ["generate", "narration", "hi", "-p", "gemini"], envVar: "GOOGLE_API_KEY" },
   { args: ["generate", "narration", "hi", "-p", "elevenlabs"], envVar: "ELEVENLABS_API_KEY" },
   { args: ["generate", "video-extend", "task-123"], envVar: "KLING_API_KEY" },
   // Already right; kept so they stay right.
