@@ -1,7 +1,8 @@
 /**
  * 3D generation jobs at a provider: open it with the user's key, submit
- * one image, follow the job, and save its files. `vibe generate model`, the
- * job refresh of `vibe status`, and the job engine all go through here.
+ * pictures or a model to rig, follow the job, and save its files.
+ * `vibe generate model`, `vibe generate rig`, the job refresh of
+ * `vibe status`, and the job engine all go through here.
  */
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -17,11 +18,12 @@ import {
   type Model3dGenerator,
   type Model3dJob,
   type Model3dJobState,
+  type Model3dRequest,
   type ProviderErrorKind,
 } from "@vibeframe/ai-providers";
 
 import { detectFileMime } from "../../../execution/artifacts.js";
-import { withTake, type TakeContext } from "../../../takes/record.js";
+import { withTake, type TakeContext, type TakeRequest } from "../../../takes/record.js";
 import { ApiKeyError, requireConfiguredApiKey } from "../../../utils/api-key.js";
 
 /** Env var and display name of each 3D provider's key. */
@@ -43,6 +45,13 @@ export async function openModel3dGenerator(provider: string, apiKey?: string): P
 /** The path a job's file is saved to: the output itself for the model, `<name>-walking.glb` beside it for a clip. */
 export function model3dFilePath(output: string, name: Model3dFile["name"]): string {
   return name === "model" ? output : output.replace(/\.glb$/i, "") + `-${name}.glb`;
+}
+
+/** The clips a rigged model comes with, each saved beside it. */
+const CLIPS = ["walking", "running"] as const;
+
+export function model3dClipPaths(output: string): Array<{ name: (typeof CLIPS)[number]; path: string }> {
+  return CLIPS.map((name) => ({ name, path: model3dFilePath(output, name) }));
 }
 
 export interface CollectedModel3d {
@@ -78,13 +87,9 @@ export async function collectModel3dJob(
   return { state, saved: files.map(({ name, path }) => ({ name, path })) };
 }
 
-export interface RunModel3dOptions {
-  /** A local image file, or an http(s) URL the provider reads itself. */
-  image: string;
+/** A 3D request whose files are local paths, or http(s) URLs the provider reads itself. */
+export interface RunModel3dOptions extends Model3dRequest {
   provider: string;
-  /** Catalog model id or alias; the provider's default when omitted. */
-  model?: string;
-  rig?: boolean;
   apiKey?: string;
   /** Where to save the model. Without it the job is only submitted. */
   output?: string;
@@ -110,21 +115,47 @@ function errorOf(error: unknown): { error: string; errorKind?: ProviderErrorKind
   return { error: error instanceof Error ? error.message : String(error) };
 }
 
-async function imageInput(image: string): Promise<string> {
-  if (/^https?:\/\//i.test(image)) return image;
-  return `data:${await detectFileMime(image)};base64,${(await readFile(image)).toString("base64")}`;
+async function fileInput<T extends string | undefined>(file: T): Promise<T | string> {
+  if (file === undefined || /^https?:\/\//i.test(file)) return file;
+  return `data:${await detectFileMime(file)};base64,${(await readFile(file)).toString("base64")}`;
 }
 
-/** Submit one image once, and record its take. A missing key throws `ApiKeyError`; every other failure is in the result. */
+/** The request with its local files as data URIs. */
+async function providerRequest({ image, views, rigModel, rig, detail }: Model3dRequest, model: string): Promise<Model3dRequest> {
+  return {
+    model,
+    rig,
+    detail,
+    image: await fileInput(image),
+    ...(views ? { views: { left: await fileInput(views.left), back: await fileInput(views.back), right: await fileInput(views.right) } } : {}),
+    ...(rigModel ? { rigModel: { ...rigModel, model: await fileInput(rigModel.model) } } : {}),
+  };
+}
+
+/** Every file of a request, for its take. */
+function takeInputs({ image, views, rigModel }: Model3dRequest): TakeRequest["inputs"] {
+  const files = [
+    { role: "image", path: image },
+    { role: "left-image", path: views?.left },
+    { role: "back-image", path: views?.back },
+    { role: "right-image", path: views?.right },
+    { role: "source", path: rigModel?.model },
+  ] as const;
+  return files.flatMap(({ role, path }) => (path === undefined ? [] : [{ role, path }]));
+}
+
+/** Submit one request once, and record its take. A missing key throws `ApiKeyError`; every other failure is in the result. */
 export async function runModel3d(options: RunModel3dOptions): Promise<Model3dRun & { takeId?: string; takeError?: string }> {
-  const { provider, rig } = options;
+  const { provider, rig, detail, rigModel } = options;
   const spec = resolveModel3d(provider, options);
+  const inputs = takeInputs(options);
+  const views = inputs.flatMap(({ role }) => (role === "left-image" || role === "back-image" || role === "right-image" ? [role.replace("-image", "")] : []));
   const run = async (): Promise<Model3dRun> => {
     let job: Model3dJob | undefined;
     let generator: Model3dGenerator;
     try {
       generator = await openModel3dGenerator(provider, options.apiKey);
-      job = await generator.submitModel({ image: await imageInput(options.image), model: spec.id, rig });
+      job = await generator.submitModel(await providerRequest(options, spec.id));
       await options.onSubmitted?.(job);
     } catch (error) {
       if (error instanceof ApiKeyError) throw error;
@@ -142,7 +173,13 @@ export async function runModel3d(options: RunModel3dOptions): Promise<Model3dRun
   };
   return withTake(
     options.take,
-    { kind: "model", operation: "generate", prompt: "", params: { model: spec.id, rig }, inputs: [{ role: "image", path: options.image }] },
+    {
+      kind: "model",
+      operation: "generate",
+      prompt: "",
+      params: { model: spec.id, rig, detail, views: views.length > 0 ? views : undefined, height: rigModel?.heightMeters, fingers: rigModel?.fingers },
+      inputs,
+    },
     run,
     (result) => ({
       reached: result.job !== undefined,

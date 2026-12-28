@@ -210,7 +210,8 @@ Tool names are MCP-side. Your host typically prefixes them (e.g. Claude shows th
 | `generate_image`                    | Text-to-image                                | Gemini, OpenAI, Grok                                  |
 | `generate_video`                    | Text/image-to-video (long-running)           | Seedance via fal.ai, Grok, Kling, Runway, Gemini Omni |
 | `generate_video_cancel` / `_extend` | Manage long-running video jobs               | (provider-specific)                                   |
-| `generate_model`                    | 3D model (GLB) from an image (long-running)  | TRELLIS, Tripo, Meshy via fal.ai                      |
+| `generate_model`                    | 3D model (GLB) from images (long-running)    | TRELLIS, Tripo, Meshy via fal.ai                      |
+| `generate_rig`                      | Skeleton and clips for a GLB (long-running)  | Meshy via fal.ai                                      |
 | `generate_motion`                   | Generate standalone designed motion graphics | Claude or Gemini + Remotion                           |
 | `generate_narration`                | Text-to-speech                               | ElevenLabs, Gemini, OpenAI, Kokoro (local)            |
 | `generate_music`                    | AI background music                          | ElevenLabs, Replicate MusicGen                        |

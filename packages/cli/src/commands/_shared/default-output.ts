@@ -16,12 +16,12 @@ export function numberedPath(path: string, n: number): string {
 /**
  * The first of `name`, `name-2`, `name-3`, ... (before the extension) that
  * would not overwrite anything, counting the `-2`, `-3` siblings a
- * multi-image run writes next to it. Relative to `cwd`.
+ * multi-image run writes next to it and the files `beside` names. Relative to `cwd`.
  */
-export function defaultOutputPath(name: string, count = 1, cwd = process.cwd()): string {
+export function defaultOutputPath(name: string, count = 1, cwd = process.cwd(), beside: (path: string) => string[] = () => []): string {
   for (let n = 1; ; n++) {
     const candidate = n === 1 ? name : numberedPath(name, n);
-    const paths = [candidate];
+    const paths = [candidate, ...beside(candidate)];
     for (let i = 2; i <= count; i++) paths.push(numberedPath(candidate, i));
     if (paths.every((path) => !existsSync(resolve(cwd, path)))) return candidate;
   }

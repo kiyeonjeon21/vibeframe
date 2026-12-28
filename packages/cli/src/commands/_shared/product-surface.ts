@@ -54,7 +54,8 @@ const EXPLICIT_COMMAND_METADATA: Record<string, ProductSurfaceMetadata> = {
 
   "generate.image": { surface: "public" },
   "generate.video": { surface: "public" },
-  "generate.model": { surface: "public", note: "3D model (GLB) from an image." },
+  "generate.model": { surface: "public", note: "3D model (GLB) from an image or several views." },
+  "generate.rig": { surface: "public", note: "Skeleton with walking and running clips for a 3D model (GLB)." },
   "generate.narration": { surface: "public", note: "Product-facing TTS command." },
   "generate.sound-effect": { surface: "public" },
   "generate.music": { surface: "public" },

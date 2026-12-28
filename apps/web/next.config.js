@@ -22,7 +22,7 @@ function countCliCommands() {
 }
 
 // Matches scripts/print-counts.mts; used when the manifest sources are absent.
-const MCP_TOOLS_FALLBACK = 89;
+const MCP_TOOLS_FALLBACK = 90;
 
 function countManifestTools() {
   const manifestDir = path.resolve(__dirname, "../../packages/cli/src/tools/manifest");
