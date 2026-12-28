@@ -47,15 +47,17 @@ The turn in step 2 is for a model that faces +X; see [turning](#turning) for the
 Add `--dry-run` to steps 1 and 3 to see the price first.
 In step 5, the [stage](stage.md) names `hero-rigged-walking.glb` and the clip from step 4.
 
-### What was not tried with the real provider
+With `--detail`, Tripo makes far more triangles than a video needs: a humanoid robot from a front and a back came as 5 million triangles in a 166 MB file.
+Give step 2 `--max-triangles 300000` as well; the same robot then was 24 MB and kept its details.
 
-These parts were only tested against a fake network, never run on fal:
+### What was tried with the real provider
 
-- several views (`--back`, `--left`, `--right`)
-- `--detail`
+`trellis`, and `tripo` with a front, a back and `--detail`, were run on fal.
+These parts were only tested against a fake network:
+
+- left and right views
+- `tripo` and `meshy` with one image
 - `vibe generate rig`
-
-Of the image models, only `trellis` was run on fal; `tripo` and `meshy` with one image follow fal's documentation.
 
 fal's page gives the order of the views as front, left, back, right, but not how to mark one that is missing.
 VibeFrame sends the views you give in that order without gaps, so whether a front, a back and a right are read as such is not known.

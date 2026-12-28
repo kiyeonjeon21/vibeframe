@@ -70,14 +70,16 @@ VibeFrame's catalog ID is the endpoint.
 On both, `texture_quality` is `standard`, `detailed` or `extreme`, and `geometry_quality` is `standard` or `detailed` (docs).
 `image_urls` takes 2 to 4 URLs in the order front, left, back, right, and the front is required (docs).
 How to mark a missing middle view is not documented; the page's own example sends only a front and a back.
-We send the given views in that order without gaps, and whether fal reads them that way is unverified.
+We send the given views in that order without gaps.
+A front and a back are read as such (probe, 2026-12-28); a gap before a right view is unverified.
 We never send `enable_animation` to the rigging endpoint, because it costs extra.
 A model that cannot be rigged fails with a 422 (docs).
 
 `meshy/v7/*` retires 2026-12-31; use 7.5 (docs).
 
 One TRELLIS run through `vibe generate model` took 66 s from start to saved file, and gave a 1.3 MB GLB with 9,586 triangles, one 1024 px texture, and a longest side of about 1 unit (probe, 2026-12-28).
-Tripo and Meshy were not run, and neither were the multiview and rigging endpoints: their inputs, output fields and prices are from the docs, and our code for them was only tested against a fake network.
+One multiview run with a front, a back and `--detail` took 302 s, and gave a 166 MB GLB with 4,997,470 triangles, one material with three 4096 px textures, a height of about 1 unit, and a front that faces +X (probe, 2026-12-28).
+Tripo with one image, Meshy, and the rigging endpoint were not run: their inputs, output fields and prices are from the docs, and our code for them was only tested against a fake network.
 
 ## API shape
 
