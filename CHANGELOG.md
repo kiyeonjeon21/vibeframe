@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.119.2] - 2026-12-28
+
+### Added
+
+- remove OpenAI text-to-speech before its shutdown (#518)
+
+### Documentation
+
+- lead the README and the home page with the alley film (#517)
+
+### Fixed
+
+- keep the renderer's log out of --json errors (#516)
+
 ## [0.119.1] - 2026-12-28
 
 ### Added
