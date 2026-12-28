@@ -1,6 +1,6 @@
 {
   "name": "@vibeframe/web",
-  "version": "0.119.0",
+  "version": "0.119.1",
   "description": "VibeFrame Web - landing and demo site for the media execution engine for humans and agents",
   "private": true,
   "keywords": [
