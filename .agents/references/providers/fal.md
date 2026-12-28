@@ -79,7 +79,9 @@ A model that cannot be rigged fails with a 422 (docs).
 
 One TRELLIS run through `vibe generate model` took 66 s from start to saved file, and gave a 1.3 MB GLB with 9,586 triangles, one 1024 px texture, and a longest side of about 1 unit (probe, 2026-12-28).
 One multiview run with a front, a back and `--detail` took 302 s, and gave a 166 MB GLB with 4,997,470 triangles, one material with three 4096 px textures, a height of about 1 unit, and a front that faces +X (probe, 2026-12-28).
-Tripo with one image, Meshy, and the rigging endpoint were not run: their inputs, output fields and prices are from the docs, and our code for them was only tested against a fake network.
+One rigging run with `include_fingers` on a 22 MB GLB took 149 s, and gave 52 joints and the clips `Walking` (1.033 s) and `Running` (0.633 s) (probe, 2026-12-28).
+It bound a hard backpack to several bones, which bent it by up to 77 mm.
+Tripo with one image and Meshy image-to-3d were not run: their inputs, output fields and prices are from the docs, and our code for them was only tested against a fake network.
 
 ## API shape
 

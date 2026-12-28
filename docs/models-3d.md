@@ -52,16 +52,19 @@ Give step 2 `--max-triangles 300000` as well; the same robot then was 24 MB and 
 
 ### What was tried with the real provider
 
-`trellis`, and `tripo` with a front, a back and `--detail`, were run on fal.
+`trellis`, `tripo` with a front, a back and `--detail`, and `vibe generate rig` with `--fingers` were run on fal.
 These parts were only tested against a fake network:
 
 - left and right views
-- `tripo` and `meshy` with one image
-- `vibe generate rig`
+- `tripo` and `meshy` with one image, and `meshy` with `--rig`
 
 fal's page gives the order of the views as front, left, back, right, but not how to mark one that is missing.
 VibeFrame sends the views you give in that order without gaps, so whether a front, a back and a right are read as such is not known.
 Giving all four avoids the question.
+
+The rigging run took 149 s and gave a skeleton of 52 joints, with the clips `Walking` (1.03 s) and `Running` (0.63 s).
+The robot in it wore a backpack, which the skeleton bent by up to 77 mm while it walked: hard parts that hang on a body can bend with it.
+[The robot in the alley](examples/robot-alley/README.md) shows the whole path, with its costs.
 
 ## Generating
 

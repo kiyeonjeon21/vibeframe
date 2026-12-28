@@ -44,6 +44,7 @@ With `hero.stage.json` beside the model:
 For a second shot of the same robot, write another stage file with another camera and add it as another scene.
 The model is copied into the project once.
 After you change a stage file, run the same `scene add` with `--force`.
+[The robot in the alley](examples/robot-alley/README.md) has two longer stage files, with several shots in each.
 
 A character without a clip gets one from [`vibe generate rig`](models-3d.md#rigging), which costs $0.20 and needs a humanoid that faces +Z.
 It saves the walking character as its own file, so name that file as `src`, and as `clip` the name `vibe inspect model` shows for it:
