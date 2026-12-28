@@ -6,7 +6,8 @@
  * Commands:
  *   generate image          - Generate image (Gemini, OpenAI, Grok, Runway)
  *   generate video          - Generate video (Seedance, Grok, Kling, Runway, Omni)
- *   generate model          - 3D model (GLB) from an image (fal.ai)
+ *   generate model          - 3D model (GLB) from an image or several views (fal.ai)
+ *   generate rig            - Skeleton with walking and running clips for a 3D model (fal.ai)
  *   generate sound-effect   - Sound effects (ElevenLabs)
  *   generate music          - Music generation (ElevenLabs default, Replicate MusicGen)
  *   generate motion         - Standalone motion assets (Claude/Gemini + Remotion)
@@ -27,6 +28,7 @@ import { registerThumbnailCommand } from "./generate/thumbnail.js";
 import { registerVideoExtendCommand } from "./generate/video-extend.js";
 import { registerImageCommand } from "./generate/image.js";
 import { registerModelCommand } from "./generate/model.js";
+import { registerRigCommand } from "./generate/rig.js";
 import { registerVideoCommand } from "./generate/video.js";
 import { applyTier, type CostTier } from "./_shared/cost-tier.js";
 
@@ -70,6 +72,8 @@ Examples:
   $ vibe generate video "city timelapse" -o city.mp4 -p kling     # Kling
   $ vibe generate video "epic scene" -i frame.png -o out.mp4 -p runway  # Image-to-video
   $ vibe generate model robot.png -o robot.glb                    # 3D model from an image
+  $ vibe generate model front.png --back back.png -o robot.glb    # 3D model from several views
+  $ vibe generate rig robot.glb -o robot-rigged.glb               # Skeleton with walking and running clips
   $ vibe generate narration "Hello world" -o narration.mp3
   $ vibe generate music "upbeat jazz" -o jazz.mp3 -d 30
   $ vibe generate motion "animated product logo reveal" --render -o logo-reveal.mp4
@@ -109,6 +113,9 @@ registerVideoCommand(generateCommand);
 tierLast(generateCommand, "very-high");
 
 registerModelCommand(generateCommand);
+tierLast(generateCommand, "high");
+
+registerRigCommand(generateCommand);
 tierLast(generateCommand, "high");
 
 // ============================================================================

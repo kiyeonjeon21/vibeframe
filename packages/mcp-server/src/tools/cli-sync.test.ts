@@ -90,6 +90,7 @@ const CLI_TO_MANIFEST: Record<string, string | null> = {
   // generate
   "generate image":         "generate_image",
   "generate model":         "generate_model",
+  "generate rig":           "generate_rig",
   "generate video":         "generate_video",
   "generate video-cancel":  "generate_video_cancel",
   "generate video-extend":  "generate_video_extend",

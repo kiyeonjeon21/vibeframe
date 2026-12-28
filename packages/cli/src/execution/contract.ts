@@ -17,7 +17,7 @@ import type { RoutingDecision, RoutingRequest } from "./routing.js";
 
 export const CONTRACT_VERSION = "1";
 
-export const OPERATION_IDS = ["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.edit", "model.generate", "model.inspect", "video.generate"] as const;
+export const OPERATION_IDS = ["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.edit", "model.generate", "model.inspect", "model.rig", "video.generate"] as const;
 export type OperationId = (typeof OPERATION_IDS)[number];
 
 export function isOperationId(value: string): value is OperationId {

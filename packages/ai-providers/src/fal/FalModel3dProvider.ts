@@ -7,7 +7,8 @@ import { FalQueue } from "./queue.js";
 
 /** What differs between fal's 3D models: the input each takes and where its GLB is in the output. */
 interface Adapter {
-  input(imageUrl: string, request: Model3dRequest): Record<string, unknown>;
+  /** `urls` are the request's files as fal reads them, in the order of `sourcesOf`. */
+  input(urls: string[], request: Model3dRequest): Record<string, unknown>;
   files(output: Record<string, unknown>): Array<{ name: Model3dFile["name"]; url: string | undefined }>;
 }
 
@@ -20,39 +21,60 @@ function glbUrl(...values: unknown[]): string | undefined {
 
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
 
+/** The files of a request: the model to rig, or its pictures as front, left, back, right, without a gap for one that is not there. */
+function sourcesOf({ image, views, rigModel }: Model3dRequest): string[] {
+  return (rigModel ? [rigModel.model] : [image, views?.left, views?.back, views?.right]).filter((source) => source !== undefined);
+}
+
+const tripoDetail = (request: Model3dRequest) => (request.detail ? { geometry_quality: "detailed", texture_quality: "detailed" } : {});
+
+/** Tripo's `model_mesh` may be an FBX; `model_urls` names the format. */
+const tripoFiles: Adapter["files"] = (output) => {
+  const urls = record(output.model_urls);
+  return [{ name: "model", url: glbUrl(urls.glb, urls.pbr_model, output.model_mesh) }];
+};
+
+/** Meshy's rigged character, and the same character with each clip. */
+const meshyRiggedFiles: Adapter["files"] = (output) => {
+  const clips = record(output.basic_animations);
+  return [
+    { name: "model", url: glbUrl(output.rigged_character_glb) },
+    { name: "walking", url: glbUrl(clips.walking_glb) },
+    { name: "running", url: glbUrl(clips.running_glb) },
+  ];
+};
+
 /** By catalog id, which is the fal endpoint. */
 const ADAPTERS: Readonly<Record<string, Adapter>> = {
   "fal-ai/trellis": {
-    input: (image_url) => ({ image_url }),
+    input: ([image_url]) => ({ image_url }),
     files: (output) => [{ name: "model", url: glbUrl(output.model_mesh) }],
   },
   "tripo3d/h3.5/image-to-3d": {
-    input: (image_url) => ({ image_url }),
-    // `model_mesh` may be an FBX; `model_urls` names the format.
-    files: (output) => {
-      const urls = record(output.model_urls);
-      return [{ name: "model", url: glbUrl(urls.glb, urls.pbr_model, output.model_mesh) }];
-    },
+    input: ([image_url], request) => ({ image_url, ...tripoDetail(request) }),
+    files: tripoFiles,
+  },
+  "tripo3d/h3.5/multiview-to-3d": {
+    // fal documents the order, but not how to mark a view that is missing between two others.
+    input: (image_urls, request) => ({ image_urls, ...tripoDetail(request) }),
+    files: tripoFiles,
   },
   "meshy/v7.5/image-to-3d": {
-    input: (image_url, request) => ({
+    input: ([image_url], request) => ({
       image_url,
       target_formats: ["glb"],
       // Rigging needs the remesh phase. An A-pose separates the limbs from the body.
       ...(request.rig ? { enable_rigging: true, should_remesh: true, pose_mode: "a-pose" } : {}),
     }),
-    files: (output) => {
-      const clips = record(output.basic_animations);
-      return [
-        { name: "model", url: glbUrl(output.rigged_character_glb) ?? glbUrl(output.model_glb) },
-        { name: "walking", url: glbUrl(clips.walking_glb) },
-        { name: "running", url: glbUrl(clips.running_glb) },
-      ];
-    },
+    files: (output) => (glbUrl(output.rigged_character_glb) ? meshyRiggedFiles(output) : [{ name: "model", url: glbUrl(output.model_glb) }]),
+  },
+  "fal-ai/meshy/rigging": {
+    input: ([model_url], { rigModel }) => ({ model_url, height_meters: rigModel?.heightMeters, include_fingers: rigModel?.fingers === true }),
+    files: meshyRiggedFiles,
   },
 };
 
-/** 3D models from an image, on fal.ai. The queue, uploads and errors are `FalQueue`'s. */
+/** 3D models from images, and skeletons for finished ones, on fal.ai. The queue, uploads and errors are `FalQueue`'s. */
 export class FalModel3dProvider implements Model3dGenerator {
   readonly id = "fal";
   private readonly queue: FalQueue;
@@ -63,11 +85,16 @@ export class FalModel3dProvider implements Model3dGenerator {
   }
 
   async submitModel(request: Model3dRequest): Promise<Model3dJob> {
+    if ((request.image === undefined) === (request.rigModel === undefined)) {
+      throw new ProviderError({ kind: "invalid-request", provider: this.id, message: "A 3D request needs an image to make a model from, or a model to rig, and not both." });
+    }
     const model = resolveModel3d(this.id, request).id;
-    const imageUrl = await this.queue.publicUrl(request.image);
+    const adapter = this.adapter(model);
+    const urls: string[] = [];
+    for (const source of sourcesOf(request)) urls.push(await this.queue.publicUrl(source));
     return {
       provider: this.id,
-      id: await this.queue.submit(model, this.adapter(model).input(imageUrl, request)),
+      id: await this.queue.submit(model, adapter.input(urls, request)),
       model,
       submittedAt: new Date().toISOString(),
     };

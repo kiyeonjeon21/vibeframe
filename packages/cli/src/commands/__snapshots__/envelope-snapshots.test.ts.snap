@@ -1069,7 +1069,7 @@ exports[`CLI --describe schemas (drift detection) > vibe edit jump-cut --describ
 exports[`CLI --describe schemas (drift detection) > vibe edit model --describe 1`] = `
 {
   "cost": "free",
-  "description": "Edit a 3D model (GLB) into a new file: triangle count, height in meters, origin (local, free)",
+  "description": "Edit a 3D model (GLB) into a new file: triangle count, turn, height in meters, origin (local, free)",
   "name": "edit.model",
   "note": "3D model (GLB) edits; free, local, no key.",
   "parameters": {
@@ -1097,6 +1097,10 @@ exports[`CLI --describe schemas (drift detection) > vibe edit model --describe 1
       "output": {
         "description": "Output file path (default: <name>-edited.glb)",
         "type": "string",
+      },
+      "turn": {
+        "description": "Turn it about the vertical axis: 90 takes what points to +X to -Z, -90 to +Z",
+        "type": "number",
       },
     },
     "required": [
@@ -1671,21 +1675,33 @@ exports[`CLI --describe schemas (drift detection) > vibe generate image --descri
 exports[`CLI --describe schemas (drift detection) > vibe generate model --describe 1`] = `
 {
   "cost": "high",
-  "description": "Generate a 3D model (GLB) from an image, on fal.ai",
+  "description": "Generate a 3D model (GLB) from an image, or from several views of one object, on fal.ai",
   "name": "generate.model",
-  "note": "3D model (GLB) from an image.",
+  "note": "3D model (GLB) from an image or several views.",
   "parameters": {
     "properties": {
       "apiKey": {
         "description": "fal.ai API key (or set FAL_API_KEY env)",
         "type": "string",
       },
+      "back": {
+        "description": "The same object from behind (tripo, $0.4 with any number of views)",
+        "type": "string",
+      },
+      "detail": {
+        "description": "Ask for detailed geometry and textures (tripo, +$0.25)",
+        "type": "boolean",
+      },
       "dryRun": {
         "description": "Check the request and show its price without running it",
         "type": "boolean",
       },
       "image": {
-        "description": "Image of one object or character (PNG, JPEG, WebP, or a URL)",
+        "description": "Image of one object or character, from the front when there are other views (PNG, JPEG, WebP, or a URL)",
+        "type": "string",
+      },
+      "left": {
+        "description": "The same object's left side",
         "type": "string",
       },
       "model": {
@@ -1703,6 +1719,10 @@ exports[`CLI --describe schemas (drift detection) > vibe generate model --descri
       "rig": {
         "description": "Add a humanoid skeleton with walking and running clips (meshy, +$0.2)",
         "type": "boolean",
+      },
+      "right": {
+        "description": "The same object's right side",
+        "type": "string",
       },
     },
     "required": [
@@ -1923,6 +1943,52 @@ exports[`CLI --describe schemas (drift detection) > vibe generate narration --de
         "type": "string",
       },
     },
+    "type": "object",
+  },
+  "surface": "public",
+}
+`;
+
+exports[`CLI --describe schemas (drift detection) > vibe generate rig --describe 1`] = `
+{
+  "cost": "high",
+  "description": "Add a humanoid skeleton with walking and running clips to a 3D model (GLB), on fal.ai ($0.2)",
+  "name": "generate.rig",
+  "note": "Skeleton with walking and running clips for a 3D model (GLB).",
+  "parameters": {
+    "properties": {
+      "apiKey": {
+        "description": "fal.ai API key (or set FAL_API_KEY env)",
+        "type": "string",
+      },
+      "dryRun": {
+        "description": "Check the request and show its price without running it",
+        "type": "boolean",
+      },
+      "fingers": {
+        "description": "Give the hands finger bones",
+        "type": "boolean",
+      },
+      "height": {
+        "description": "How tall the character is (default: the model's own height, when it is 0.5 to 3 m)",
+        "type": "number",
+      },
+      "model": {
+        "description": "3D model file of a character without a skeleton (.glb)",
+        "type": "string",
+      },
+      "noWait": {
+        "description": "Submit the job and return; collect it with vibe status job",
+        "type": "boolean",
+      },
+      "output": {
+        "description": "Output file path (default: <name>-rigged.glb); its clips are saved beside it, with -walking and -running added to the name",
+        "type": "string",
+      },
+    },
+    "required": [
+      "model",
+    ],
     "type": "object",
   },
   "surface": "public",

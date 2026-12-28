@@ -18,6 +18,7 @@ export type ModelKind =
   | "image"
   | "video"
   | "model"
+  | "rig"
   | "speech"
   | "music"
   | "sound-effect"
@@ -38,7 +39,7 @@ export interface ModelPrice {
    */
   bySize?: Readonly<Record<string, number>>;
   /** What each option adds to `usd`, for models that charge for them; an option not listed is one the model does not have. */
-  addOns?: { rig?: number };
+  addOns?: { rig?: number; detail?: number };
   /** USD per 1M output tokens, for token-priced models. Thinking and reasoning tokens bill as output. */
   outputUsd?: number;
   /**
@@ -88,6 +89,11 @@ export interface ModelSpec {
    * an API key.
    */
   api?: "legacy" | "model-path";
+  /**
+   * The ID of the model this one is the several-views endpoint of. It has no
+   * alias: a request for that model with extra views is sent here.
+   */
+  viewsOf?: string;
 }
 
 export const MODEL_CATALOG: readonly ModelSpec[] = [
@@ -143,8 +149,10 @@ export const MODEL_CATALOG: readonly ModelSpec[] = [
 
   // ── 3D models (fal endpoints; the ID is the endpoint) ─────────────────
   { id: "fal-ai/trellis", provider: "fal", kind: "model", label: "TRELLIS", aliases: ["trellis"], default: true, status: "ga", price: { usd: 0.02, per: "generation" }, note: "Quick, cheap draft from one image" },
-  { id: "tripo3d/h3.5/image-to-3d", provider: "fal", kind: "model", label: "Tripo H3.5", aliases: ["tripo"], status: "ga", price: { usd: 0.4, per: "generation", basis: "standard textures" }, note: "Detailed geometry, PBR textures" },
+  { id: "tripo3d/h3.5/image-to-3d", provider: "fal", kind: "model", label: "Tripo H3.5", aliases: ["tripo"], status: "ga", price: { usd: 0.4, per: "generation", basis: "standard textures", addOns: { detail: 0.25 } }, note: "PBR textures; `--detail` asks for detailed geometry and textures" },
+  { id: "tripo3d/h3.5/multiview-to-3d", provider: "fal", kind: "model", label: "Tripo H3.5 multiview", viewsOf: "tripo3d/h3.5/image-to-3d", status: "ga", price: { usd: 0.4, per: "generation", basis: "standard textures, 2 to 4 views", addOns: { detail: 0.25 } }, note: "What `tripo` runs when a request has more views than the front" },
   { id: "meshy/v7.5/image-to-3d", provider: "fal", kind: "model", label: "Meshy 7.5", aliases: ["meshy"], status: "ga", price: { usd: 1.2, per: "generation", basis: "2K textures", addOns: { rig: 0.2 } }, note: "Textured; `--rig` adds a humanoid skeleton with walking and running clips" },
+  { id: "fal-ai/meshy/rigging", provider: "fal", kind: "rig", label: "Meshy Rigging", default: true, status: "ga", price: { usd: 0.2, per: "generation" }, note: "Adds a humanoid skeleton with walking and running clips to a GLB" },
 
   // ── Audio ─────────────────────────────────────────────────────────────
   { id: "eleven_v3", provider: "elevenlabs", kind: "speech", label: "ElevenLabs v3", aliases: ["v3"], default: true, status: "ga", price: { usd: 0.08, per: "1K characters" }, note: "5,000 characters per request" },

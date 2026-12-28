@@ -16,7 +16,7 @@ The map for people is [README.md](README.md).
 - [The Execution Layer](execution-layer.md) - `Guide` - A keyless tour of the experimental execution layer: the contract, durable jobs, policies and budgets, workflows, the HTTP API, routing and outcome contracts.
 - [Claude Extension Directory Submission](extension-directory-submission.md) - `Reference` - Submission notes for the VibeFrame MCP desktop extension.
 - [Composition Engine Boundary](hyperframes.md) - `Reference` - Where VibeFrame ends and the Hyperframes composition engine begins.
-- [3D Models](models-3d.md) - `Guide` - Generating a 3D model (GLB) from an image, and checking and editing one: what each command does, what it costs, and what each issue means.
+- [3D Models](models-3d.md) - `Guide` - Generating a 3D model (GLB) from one or several images, checking, turning and editing it, and giving a character a skeleton: what each command does, what it costs, and what each issue means.
 - [AI Provider Models](models.md) - `Reference` - Every provider model VibeFrame calls, generated from the model catalog, with the provider behavior the catalog cannot hold.
 - [Open Knowledge Format in VibeFrame](okf.md) - `Reference` - How VibeFrame's project and docs files map onto Google's Open Knowledge Format (OKF), and how the build workflow flows with it.
 - [VibeFrame Privacy Policy](privacy.md) - `Policy` - What the VibeFrame CLI, MCP server, and desktop extension store and send.

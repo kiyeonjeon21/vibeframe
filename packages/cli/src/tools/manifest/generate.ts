@@ -23,9 +23,10 @@ import {
   executeVideoCancel,
   executeVideoExtend,
 } from "../../commands/ai-video.js";
-import { executeGenerateModel, generatedModelData } from "../../commands/_shared/model3d/generate.js";
+import { executeGenerateModel, generatedModelData, type GenerateModelSuccess } from "../../commands/_shared/model3d/generate.js";
+import { executeGenerateRig, RIG_HEIGHT_M, RIG_NOTE } from "../../commands/_shared/model3d/rig.js";
 import { modelSummaryLines } from "../../commands/_shared/model3d/inspect.js";
-import { model3dChoices } from "../../commands/generate/model.js";
+import { model3dChoices, model3dOptionChoices, rigPrice, viewsChoice } from "../../commands/_shared/model3d/choices.js";
 import { createAndWriteJobRecord } from "../../commands/_shared/status-jobs.js";
 import { estimateImageCostUsd } from "../../commands/_shared/image-cost.js";
 import { upperBoundCost } from "../../commands/_shared/actual-cost.js";
@@ -497,6 +498,17 @@ export const generateVideoExtendTool = defineTool({
   },
 });
 
+function model3dToolResult(what: string, result: GenerateModelSuccess) {
+  return {
+    success: true,
+    data: { ...generatedModelData(result), costUsd: result.costUsd, costEstimated: true, warnings: result.warnings },
+    humanLines: [
+      `✅ ${what} (${result.model}, ${result.status}) → ${result.outputPath ?? result.jobId}`,
+      ...(result.inspection?.model ? modelSummaryLines(result.inspection.model) : []),
+    ],
+  };
+}
+
 // ── generate_model ──────────────────────────────────────────────────────────
 
 export const generateModelTool = defineTool({
@@ -506,25 +518,46 @@ export const generateModelTool = defineTool({
   title: "Generate 3D Model",
   annotations: { readOnly: false, openWorld: true },
   description:
-    "Generate a 3D model (GLB) from one image of an object or character, on fal.ai. Paid, and takes minutes; confirm the spend first. The result is inspected, and the report is in data.inspection. With wait=false, or when the wait runs out, data.status is running: poll status_job with data.jobId, never run this tool again for the same model. Requires FAL_API_KEY.",
+    "Generate a 3D model (GLB) from one image of an object or character, or from several views of it, on fal.ai. Paid, and takes minutes; confirm the spend first. The result is inspected, and the report is in data.inspection. With wait=false, or when the wait runs out, data.status is running: poll status_job with data.jobId, never run this tool again for the same model. Requires FAL_API_KEY.",
   schema: z.object({
-    image: z.string().describe("Path or URL of the image (PNG, JPEG or WebP)"),
+    image: z.string().describe("Path or URL of the image (PNG, JPEG or WebP); the front when there are other views"),
+    back: z.string().optional().describe(`Path or URL of the same object from behind (${viewsChoice()} with any number of views)`),
+    left: z.string().optional().describe("Path or URL of the same object's left side"),
+    right: z.string().optional().describe("Path or URL of the same object's right side"),
     output: z.string().optional().describe("Output .glb path (default: model.glb, or the next free model-N.glb)"),
     model: z.string().optional().describe(`Model: ${model3dChoices()}`),
-    rig: z.boolean().optional().describe("Add a humanoid skeleton with walking and running clips, saved beside the model (meshy, +$0.2)"),
+    detail: z.boolean().optional().describe(`Ask for detailed geometry and textures (${model3dOptionChoices("detail")})`),
+    rig: z.boolean().optional().describe(`Add a humanoid skeleton with walking and running clips, saved beside the model (${model3dOptionChoices("rig")})`),
     wait: z.boolean().optional().describe("Wait for completion (default: true)"),
   }),
   async execute(args, ctx) {
     const result = await executeGenerateModel({ ...args, cwd: ctx.workingDirectory, take: { via: "mcp", command: "generate_model" } });
     if (!result.success) return failedTool(result, "3D generation failed");
-    return {
-      success: true,
-      data: { ...generatedModelData(result), costUsd: result.costUsd, costEstimated: true, warnings: result.warnings },
-      humanLines: [
-        `✅ 3D model (${result.model}, ${result.status}) → ${result.outputPath ?? result.jobId}`,
-        ...(result.inspection?.model ? modelSummaryLines(result.inspection.model) : []),
-      ],
-    };
+    return model3dToolResult("3D model", result);
+  },
+});
+
+// ── generate_rig ────────────────────────────────────────────────────────────
+
+export const generateRigTool = defineTool({
+  name: "generate_rig",
+  category: "generate",
+  cost: "high",
+  title: "Rig 3D Model",
+  annotations: { readOnly: false, openWorld: true },
+  description:
+    `Add a humanoid skeleton with walking and running clips to a 3D model file (GLB) of a character, on fal.ai. ${RIG_NOTE} Paid (${rigPrice()}), and takes minutes; confirm the spend first. Saves the rigged model and, beside it, one file per clip with -walking and -running added to the name, listed in data.clips; a stage plays a clip by the name inspect_model reports. With wait=false, or when the wait runs out, data.status is running: poll status_job with data.jobId, never run this tool again for the same model. Requires FAL_API_KEY.`,
+  schema: z.object({
+    model: z.string().describe("Path of the .glb file, without a skeleton; it is never changed"),
+    output: z.string().optional().describe("Output .glb path (default: <name>-rigged.glb beside the source, or the next free <name>-rigged-N.glb)"),
+    height: z.number().positive().optional().describe(`How tall the character is, in meters (default: the model's own height; required when that is outside ${RIG_HEIGHT_M.min} to ${RIG_HEIGHT_M.max} m)`),
+    fingers: z.boolean().optional().describe("Give the hands finger bones"),
+    wait: z.boolean().optional().describe("Wait for completion (default: true)"),
+  }),
+  async execute(args, ctx) {
+    const result = await executeGenerateRig({ ...args, cwd: ctx.workingDirectory, take: { via: "mcp", command: "generate_rig" } });
+    if (!result.success) return failedTool(result, "Rigging failed");
+    return model3dToolResult("Rigged 3D model", result);
   },
 });
 
@@ -539,4 +572,5 @@ export const generateTools: readonly AnyTool[] = [
   generateVideoCancelTool as unknown as AnyTool,
   generateVideoExtendTool as unknown as AnyTool,
   generateModelTool as unknown as AnyTool,
+  generateRigTool as unknown as AnyTool,
 ];

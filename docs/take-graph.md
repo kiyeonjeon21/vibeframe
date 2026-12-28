@@ -107,7 +107,7 @@ Fields marked optional are left out when they do not apply.
 | `provider`, `model` | string | Who made it; `model` is the model the provider served, when known |
 | `prompt` | string | The prompt as sent |
 | `params` | object | The request as asked: duration, ratio, resolution, seed, quality, and so on |
-| `inputs[]` | `{ role, path, sha256?, bytes? }` | Files and URLs the call used; roles `image`, `end-image`, `reference-image`, `reference-video`, `reference-audio`, `source`; a URL input has no hash |
+| `inputs[]` | `{ role, path, sha256?, bytes? }` | Files and URLs the call used; roles `image`, `end-image`, `left-image`, `back-image`, `right-image`, `reference-image`, `reference-video`, `reference-audio`, `source`; a URL input has no hash |
 | `outputs[]` | `{ path, sha256, bytes }` | Files the call wrote |
 | `session` | object, optional | The provider job handle (`provider`, `id`, `model`, `submittedAt`, `meta`); an Omni job handle is also its multi-turn session |
 | `cost` | `{ usd, basis, usage? }` | See above |

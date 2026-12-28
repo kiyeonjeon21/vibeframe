@@ -21,7 +21,8 @@ export type JobStatus = "queued" | "running" | "completed" | "failed" | "cancell
  * polling the provider. `build` / `render` are LOCAL jobs: long-running MCP
  * tool calls promoted to the background inside the MCP server process — their
  * records are updated in-process, so refresh just reads the file (plus orphan
- * detection when the owning process died).
+ * detection when the owning process died). `generate-model` is every 3D job,
+ * rigging a finished model included.
  */
 export type JobType = "generate-video" | "generate-model" | "generate-music" | "build" | "render";
 
@@ -394,7 +395,7 @@ export async function listJobRecords(projectDir: string): Promise<JobRecord[]> {
  * and reported charge. Returns a warning when the take could not be written;
  * the job refresh itself still succeeds.
  */
-async function settleJobTake(record: JobRecord): Promise<string | undefined> {
+async function settleJobTake(record: JobRecord, otherOutputPaths: string[]): Promise<string | undefined> {
   if (!record.takeId) return undefined;
   const terminal = record.status === "completed" || record.status === "failed" || record.status === "cancelled";
   if (!terminal) return undefined;
@@ -404,6 +405,7 @@ async function settleJobTake(record: JobRecord): Promise<string | undefined> {
       cwd: record.workingDirectory,
       status: record.status === "completed" ? "completed" : "failed",
       outputPath: record.outputPath,
+      otherOutputPaths,
       usage: record.usage,
       error: record.error,
     });
@@ -434,6 +436,7 @@ export async function refreshJobRecord(
   }
 
   let updated = record;
+  let otherOutputPaths: string[] = [];
   try {
     if (record.jobType === "generate-video") {
       const output = resolveRefreshOutput(record, opts);
@@ -469,6 +472,7 @@ export async function refreshJobRecord(
         wait: opts.wait,
       });
       updated = updateRecordFromProvider(record, { status: state.status, outputPath: saved[0]?.path, error: state.error?.message });
+      otherOutputPaths = saved.slice(1).map((file) => file.path);
     } else if (record.jobType === "generate-music") {
       const result = await refreshMusicStatus(record.providerTaskId, opts.wait);
       if (!result.success) throw new Error(result.error ?? "Music status check failed");
@@ -488,7 +492,7 @@ export async function refreshJobRecord(
     }
     if (opts.write !== false) {
       await writeJobRecord(updated);
-      const settled = await settleJobTake(updated);
+      const settled = await settleJobTake(updated, otherOutputPaths);
       if (settled) warnings.push(settled);
     }
     return makeJobStatusResult(updated, {

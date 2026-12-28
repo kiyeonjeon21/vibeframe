@@ -14,8 +14,8 @@ describe("@vibeframe/mcp-server", () => {
       expect(tools.length).toBeGreaterThan(0);
     });
 
-    it("should have 89 tools total", () => {
-      expect(tools.length).toBe(89);
+    it("should have 90 tools total", () => {
+      expect(tools.length).toBe(90);
     });
 
     it("should have correct tool structure", () => {
@@ -104,6 +104,7 @@ describe("@vibeframe/mcp-server", () => {
       const toolNames = tools.map((t) => t.name);
       expect(toolNames).toContain("generate_video");
       expect(toolNames).toContain("generate_model");
+      expect(toolNames).toContain("generate_rig");
       expect(toolNames).toContain("generate_video_cancel");
       expect(toolNames).toContain("generate_video_extend");
     });

@@ -15,7 +15,7 @@ import type { VideoUsage } from "@vibeframe/ai-providers";
 
 import { findTake } from "./query.js";
 import { costOf, preserveOutput, storedPath, takesDisabled } from "./record.js";
-import { hashFile, writeTake, type Take, type TakeFile } from "./take.js";
+import { hashFile, writeTake, type Take, type TakeCost, type TakeFile } from "./take.js";
 
 export interface SettleTakeOptions {
   takeId: string;
@@ -24,6 +24,8 @@ export interface SettleTakeOptions {
   status: "completed" | "failed";
   /** The downloaded result, for a completed job. */
   outputPath?: string;
+  /** The other files a completed job saved, such as a rigged model's clips. */
+  otherOutputPaths?: string[];
   /** What the provider reported the finished job charged. */
   usage?: VideoUsage;
   error?: string;
@@ -44,13 +46,16 @@ export async function settleSubmittedTake(options: SettleTakeOptions, now: Date 
   if (take.status !== "submitted") return { takeId: take.id, settled: false, take };
 
   const outputs: TakeFile[] = [];
-  if (options.status === "completed" && options.outputPath && existsSync(options.outputPath)) {
-    const file = await hashFile(options.outputPath);
-    outputs.push({ ...file, path: storedPath(options.outputPath, store.projectDir) });
-    if (store.projectDir) await preserveOutput(store.projectDir, options.outputPath, file);
+  for (const path of options.status === "completed" && options.outputPath ? [options.outputPath, ...(options.otherOutputPaths ?? [])] : []) {
+    if (!existsSync(path)) continue;
+    const file = await hashFile(path);
+    outputs.push({ ...file, path: storedPath(path, store.projectDir) });
+    if (store.projectDir) await preserveOutput(store.projectDir, path, file);
   }
+  // A 3D job the provider reports as failed is not billed, as `runModel3d` records it.
+  const estimate: TakeCost = options.status === "failed" && take.kind === "model" ? { usd: 0, basis: "estimate" } : take.cost;
   // A charge reported at completion replaces the estimate made at submission.
-  const cost = options.usage ? costOf([{ ...options.usage, at: now.getTime() }], () => take.cost) : take.cost;
+  const cost = options.usage ? costOf([{ ...options.usage, at: now.getTime() }], () => estimate) : estimate;
   const settled: Take = {
     ...take,
     status: options.status,

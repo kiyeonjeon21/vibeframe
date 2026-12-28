@@ -73,7 +73,7 @@ export interface TakeFile {
 }
 
 export interface TakeInput {
-  role: "image" | "end-image" | "reference-image" | "reference-video" | "reference-audio" | "source";
+  role: "image" | "end-image" | "left-image" | "back-image" | "right-image" | "reference-image" | "reference-video" | "reference-audio" | "source";
   /** A file path (as in `TakeFile`) or the URL the input was given as. */
   path: string;
   /** Absent for a URL input, which was not downloaded. */

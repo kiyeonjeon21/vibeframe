@@ -18,7 +18,7 @@
  *   edit image          - Image editing (Gemini, OpenAI, or Grok)
  *   edit interpolate    - Frame interpolation / slow motion (FFmpeg)
  *   edit upscale        - Video upscaling (FFmpeg)
- *   edit model          - 3D model (GLB) triangles, height and origin (local)
+ *   edit model          - 3D model (GLB) triangles, turn, height and origin (local)
  *
  * @dependencies ElevenLabs Scribe, Whisper, Claude, Gemini, Kling, FFmpeg
  */
@@ -743,10 +743,11 @@ editCommand
 
 editCommand
   .command("model")
-  .description("Edit a 3D model (GLB) into a new file: triangle count, height in meters, origin (local, free)")
+  .description("Edit a 3D model (GLB) into a new file: triangle count, turn, height in meters, origin (local, free)")
   .argument("<file>", "3D model file (.glb)")
   .option("-o, --output <path>", "Output file path (default: <name>-edited.glb)")
   .option("--max-triangles <count>", "Simplify until about this many triangles are drawn")
+  .option("--turn <degrees>", "Turn it about the vertical axis: 90 takes what points to +X to -Z, -90 to +Z")
   .option("--height <meters>", "Scale the whole model to this height")
   .addOption(new Option("--origin <place>", "Move it to the origin: standing on the ground, or centered").choices([...MODEL_ORIGINS]))
   .option("--dry-run", "Preview parameters without executing")
@@ -759,6 +760,8 @@ editCommand
         file,
         output: options.output as string | undefined,
         maxTriangles: options.maxTriangles === undefined ? undefined : Number(options.maxTriangles),
+        // Number("") is 0, a valid turn, so an empty value is refused by name. From --stdin it can be a number already.
+        turn: options.turn === undefined ? undefined : String(options.turn).trim() === "" ? Number.NaN : Number(options.turn),
         height: options.height === undefined ? undefined : Number(options.height),
         origin: options.origin as ModelOrigin | undefined,
       };

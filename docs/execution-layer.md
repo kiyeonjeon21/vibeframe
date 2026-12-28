@@ -19,7 +19,8 @@ Every example below runs without a key on the `mock` provider.
 ## The execution contract
 
 One way to discover and run a media operation from any surface: capability descriptors, strictly validated requests, and a versioned receipt with the input and output files by sha256, timing, cost and validation results.
-Nine operations are behind it: `image.generate`, `video.generate`, `media.resize`, `media.thumbnail`, `media.inspect`, `media.transcode`, `model.generate`, `model.edit` and `model.inspect` (all three for [3D models](models-3d.md)).
+Ten operations are behind it: `image.generate`, `video.generate`, `media.resize`, `media.thumbnail`, `media.inspect`, `media.transcode`, `model.generate`, `model.rig`, `model.edit` and `model.inspect` (the last four for [3D models](models-3d.md)).
+`model.rig` is experimental: it was verified on the fake provider network only, never with a live provider, and so were the several views and `detail` of `model.generate`.
 
 ```bash
 vibe capability list --json

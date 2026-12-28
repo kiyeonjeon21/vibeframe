@@ -117,13 +117,13 @@ Generated from the live `surface` field in `vibe schema --list`. Use
 `vibe schema --list --surface public` for the small first-run command
 surface, and inspect `replacement` on legacy commands before using them.
 
-| Surface      | Count | Examples                                                                                                                                                                                                                 |
-| ------------ | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Public**   |    41 | `generate.image` · `generate.video` · `generate.model` · `generate.narration` · `generate.sound-effect` · `generate.music` · `generate.thumbnail` · `edit.silence-cut` · `edit.caption` · `edit.noise-reduce` · +31 more |
-| **Agent**    |    32 | `storyboard.list` · `storyboard.get` · `storyboard.set` · `storyboard.move` · `run` · `capability.list` · `operation.execute` · `operation.validate` · `operation.estimate` · `job.submit` · +22 more                    |
-| **Advanced** |    33 | `generate.motion` · `generate.video-cancel` · `generate.video-extend` · `edit.fade` · `edit.translate-srt` · `edit.motion-overlay` · `edit.grade` · `edit.text-overlay` · `edit.speed-ramp` · `edit.image` · +23 more    |
-| **Legacy**   |     0 | -                                                                                                                                                                                                                        |
-| **Internal** |     2 | `scene.install-skill` · `scene.compose-prompts`                                                                                                                                                                          |
+| Surface      | Count | Examples                                                                                                                                                                                                              |
+| ------------ | ----: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Public**   |    42 | `generate.image` · `generate.video` · `generate.model` · `generate.rig` · `generate.narration` · `generate.sound-effect` · `generate.music` · `generate.thumbnail` · `edit.silence-cut` · `edit.caption` · +32 more   |
+| **Agent**    |    32 | `storyboard.list` · `storyboard.get` · `storyboard.set` · `storyboard.move` · `run` · `capability.list` · `operation.execute` · `operation.validate` · `operation.estimate` · `job.submit` · +22 more                 |
+| **Advanced** |    33 | `generate.motion` · `generate.video-cancel` · `generate.video-extend` · `edit.fade` · `edit.translate-srt` · `edit.motion-overlay` · `edit.grade` · `edit.text-overlay` · `edit.speed-ramp` · `edit.image` · +23 more |
+| **Legacy**   |     0 | -                                                                                                                                                                                                                     |
+| **Internal** |     2 | `scene.install-skill` · `scene.compose-prompts`                                                                                                                                                                       |
 
 ## Cost tiers
 
@@ -135,7 +135,7 @@ listed in their command sections for compatibility.
 | ------------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
 | **Free**      |    69 | `audio.duck` · `design.validate` · `detect.beats` · `detect.scenes` · `detect.silence` · `doctor` · `edit.model` · `edit.noise-reduce` · +61 more                  | local, no API call                              |
 | **Low**       |    19 | `audio.transcribe` · `edit.caption` · `edit.jump-cut` · `edit.silence-cut` · `generate.music` · `generate.narration` · `generate.sound-effect` · `init` · +11 more | about $0.01-$0.50 per call                      |
-| **High**      |    14 | `audio.dub` · `edit.reframe` · `generate.image` · `generate.model` · `generate.thumbnail` · `remix.auto-shorts` · `remix.highlights` · `job.approve` · +6 more     | about $0.01-$2 per call                         |
+| **High**      |    15 | `audio.dub` · `edit.reframe` · `generate.image` · `generate.model` · `generate.rig` · `generate.thumbnail` · `remix.auto-shorts` · `remix.highlights` · +7 more    | about $0.01-$2 per call                         |
 | **Very High** |     6 | `build` · `generate.video` · `run` · `generate.video-extend` · `take.edit` · `take.extend`                                                                         | about $0.50-$5 per clip, more for a whole build |
 
 > **Tip:** Run `<paid command> --dry-run --json` first - the response
@@ -534,18 +534,22 @@ Cost tier: `high`
 
 #### `vibe generate model`
 
-Generate a 3D model (GLB) from an image, on fal.ai
+Generate a 3D model (GLB) from an image, or from several views of one object, on fal.ai
 
 Product surface: `public`
-Note: 3D model (GLB) from an image.
+Note: 3D model (GLB) from an image or several views.
 
 Cost tier: `high`
 
 **Parameters:**
 
-- `image` _(string)_ **required** - Image of one object or character (PNG, JPEG, WebP, or a URL)
+- `image` _(string)_ **required** - Image of one object or character, from the front when there are other views (PNG, JPEG, WebP, or a URL)
 - `output` _(string)_ - Output file path (default: model.glb)
+- `back` _(string)_ - The same object from behind (tripo, $0.4 with any number of views)
+- `left` _(string)_ - The same object's left side
+- `right` _(string)_ - The same object's right side
 - `model` _(string)_ - Model: trellis $0.02 (default), tripo $0.4, meshy $1.2
+- `detail` _(boolean)_ - Ask for detailed geometry and textures (tripo, +$0.25)
 - `rig` _(boolean)_ - Add a humanoid skeleton with walking and running clips (meshy, +$0.2)
 - `noWait` _(boolean)_ - Submit the job and return; collect it with vibe status job
 - `apiKey` _(string)_ - fal.ai API key (or set FAL_API_KEY env)
@@ -620,6 +624,25 @@ Cost tier: `low`
 - `model` _(string)_ - Model: ElevenLabs v3 (default), multilingual, flash; Gemini flash (default), lite; OpenAI gpt-4o-mini-tts, tts-1
 - `speed` _(number)_ - Speaking speed multiplier
 - `dryRun` _(boolean)_ - Preview parameters without executing
+
+#### `vibe generate rig`
+
+Add a humanoid skeleton with walking and running clips to a 3D model (GLB), on fal.ai ($0.2)
+
+Product surface: `public`
+Note: Skeleton with walking and running clips for a 3D model (GLB).
+
+Cost tier: `high`
+
+**Parameters:**
+
+- `model` _(string)_ **required** - 3D model file of a character without a skeleton (.glb)
+- `output` _(string)_ - Output file path (default: <name>-rigged.glb); its clips are saved beside it, with -walking and -running added to the name
+- `height` _(number)_ - How tall the character is (default: the model's own height, when it is 0.5 to 3 m)
+- `fingers` _(boolean)_ - Give the hands finger bones
+- `noWait` _(boolean)_ - Submit the job and return; collect it with vibe status job
+- `apiKey` _(string)_ - fal.ai API key (or set FAL_API_KEY env)
+- `dryRun` _(boolean)_ - Check the request and show its price without running it
 
 #### `vibe generate sound-effect`
 
@@ -843,7 +866,7 @@ Cost tier: `low`
 
 #### `vibe edit model`
 
-Edit a 3D model (GLB) into a new file: triangle count, height in meters, origin (local, free)
+Edit a 3D model (GLB) into a new file: triangle count, turn, height in meters, origin (local, free)
 
 Product surface: `public`
 Note: 3D model (GLB) edits; free, local, no key.
@@ -855,6 +878,7 @@ Cost tier: `free`
 - `file` _(string)_ **required** - 3D model file (.glb)
 - `output` _(string)_ - Output file path (default: <name>-edited.glb)
 - `maxTriangles` _(number)_ - Simplify until about this many triangles are drawn
+- `turn` _(number)_ - Turn it about the vertical axis: 90 takes what points to +X to -Z, -90 to +Z
 - `height` _(number)_ - Scale the whole model to this height
 - `origin` _(string)_ - Move it to the origin: standing on the ground, or centered
 - `dryRun` _(boolean)_ - Preview parameters without executing

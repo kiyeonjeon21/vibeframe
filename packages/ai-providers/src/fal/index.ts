@@ -30,5 +30,5 @@ defineProvider({
   apiKey: "fal",
   kinds: ["model"],
   resolverPriority: { model: 1 },
-  commandsUnlocked: ["generate model (3D model from an image)"],
+  commandsUnlocked: ["generate model (3D model from an image)", "generate rig (skeleton for a 3D model)"],
 });

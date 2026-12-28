@@ -1,6 +1,7 @@
 /**
- * A 3D model (GLB) from one image, by a catalog provider: paid. The one
- * executor behind `vibe generate model` and the `generate_model` tool.
+ * A 3D model (GLB) from one image or several views, by a catalog provider:
+ * paid. The one executor behind `vibe generate model` and the
+ * `generate_model` tool; `rig.ts` runs its jobs through here too.
  *
  * The job is written to the project's job records as soon as the provider
  * accepts it, before waiting, so `vibe status job` can collect a job whose
@@ -11,7 +12,7 @@
 import { existsSync } from "node:fs";
 import { extname, resolve } from "node:path";
 
-import { isProviderError, model3dCostUsd, resolveModel3d, type Model3dJob, type Model3dJobState, type ModelSpec } from "@vibeframe/ai-providers";
+import { isProviderError, model3dCostUsd, resolveModel3d, type Model3dJob, type Model3dJobState, type Model3dRequest, type Model3dViews, type ModelSpec } from "@vibeframe/ai-providers";
 
 import { detectFileMime } from "../../../execution/artifacts.js";
 import type { TakeContext } from "../../../takes/record.js";
@@ -19,20 +20,27 @@ import { defaultOutputPath } from "../default-output.js";
 import { executorFailure, notFoundError, providerFailure, usageError, type ExecutorFailure, type StructuredError } from "../../output.js";
 import { createJobRecord, writeJobRecord, type JobRecord } from "../status-jobs.js";
 import { executeInspectModel, type ModelInspection } from "./inspect.js";
-import { DEFAULT_MODEL3D_PROVIDER, MODEL3D_IMAGE_TYPES, runModel3d } from "./jobs.js";
+import { DEFAULT_MODEL3D_PROVIDER, MODEL3D_IMAGE_TYPES, model3dClipPaths, runModel3d } from "./jobs.js";
 
 export interface GenerateModelRequest {
-  /** A local image file, relative to `cwd`, or an http(s) URL. */
+  /** A local image file, relative to `cwd`, or an http(s) URL. The front, when there are other views. */
   image: string;
+  /** Pictures of the same object from its other sides, given like `image`. */
+  back?: string;
+  left?: string;
+  right?: string;
   /** Default: `model.glb`, or the next free `model-N.glb`. */
   output?: string;
   /** Catalog model id or alias. Default: the catalog default. */
   model?: string;
   /** Add a humanoid skeleton with walking and running clips. */
   rig?: boolean;
+  /** Ask for detailed geometry and textures. */
+  detail?: boolean;
 }
 
-export interface GenerateModelOptions extends GenerateModelRequest {
+/** How to run a checked 3D request. */
+export interface RunJobOptions {
   cwd: string;
   /** False: return once the provider accepted the job. */
   wait?: boolean;
@@ -43,17 +51,24 @@ export interface GenerateModelOptions extends GenerateModelRequest {
   take: TakeContext;
 }
 
-/** A request that can run, with its model and list price. */
-export interface CheckedModelRequest {
-  success: true;
+export interface GenerateModelOptions extends GenerateModelRequest, RunJobOptions {}
+
+/** Where a 3D request that can run goes, and its list price. */
+export interface CheckedJob {
   provider: string;
   spec: ModelSpec;
-  /** Absolute path, or the URL. */
-  image: string;
   /** Absolute path. */
   output: string;
   /** The catalog list price; undefined when the catalog has none. */
   costUsd?: number;
+}
+
+export interface CheckedModelRequest extends CheckedJob {
+  success: true;
+  /** Absolute path, or the URL. */
+  image: string;
+  /** The other views, as absolute paths or URLs; undefined without any. */
+  views?: Model3dViews;
 }
 
 export interface GenerateModelSuccess {
@@ -84,26 +99,43 @@ export function generatedModelData(result: GenerateModelSuccess): Record<string,
 /** Check a request without a key and without a connection. */
 export async function checkModelRequest(request: GenerateModelRequest & { cwd: string }): Promise<CheckedModelRequest | ExecutorFailure> {
   const provider = DEFAULT_MODEL3D_PROVIDER;
+  const { image, left, back, right } = request;
+  const views = left !== undefined || back !== undefined || right !== undefined ? { left, back, right } : undefined;
   let spec: ModelSpec;
   try {
-    spec = resolveModel3d(provider, request);
+    spec = resolveModel3d(provider, { ...request, views });
   } catch (error) {
     if (isProviderError(error)) return executorFailure(providerFailure(error.message, error.kind));
     throw error;
   }
-  const output = resolve(request.cwd, request.output ?? defaultOutputPath("model.glb", 1, request.cwd));
-  if (extname(output).toLowerCase() !== ".glb") return executorFailure(usageError(`The output must be a .glb file, not ${request.output}.`));
+  const output = resolve(request.cwd, request.output ?? defaultOutputPath("model.glb", 1, request.cwd, request.rig ? clipPaths : undefined));
+  const problem = outputProblem(output, request.output);
+  if (problem) return problem;
 
-  let image = request.image;
-  if (!/^https?:\/\//i.test(image)) {
-    image = resolve(request.cwd, image);
-    if (!existsSync(image)) return executorFailure(notFoundError(request.image));
-    const mime = await detectFileMime(image);
-    if (!MODEL3D_IMAGE_TYPES.includes(mime)) {
-      return executorFailure(usageError(`${request.image} is not an image a 3D model can be made from: its content is ${mime}, not ${MODEL3D_IMAGE_TYPES.join(", ")}.`));
+  const files: Record<string, string> = {};
+  for (const [name, file] of Object.entries({ image, ...views })) {
+    if (file === undefined) continue;
+    if (/^https?:\/\//i.test(file)) {
+      files[name] = file;
+      continue;
     }
+    const path = resolve(request.cwd, file);
+    if (!existsSync(path)) return executorFailure(notFoundError(file));
+    const mime = await detectFileMime(path);
+    if (!MODEL3D_IMAGE_TYPES.includes(mime)) {
+      return executorFailure(usageError(`${file} is not an image a 3D model can be made from: its content is ${mime}, not ${MODEL3D_IMAGE_TYPES.join(", ")}.`));
+    }
+    files[name] = path;
   }
-  return { success: true, provider, spec, image, output, costUsd: model3dCostUsd(spec, request) };
+  const { image: front, ...sides } = files;
+  return { success: true, provider, spec, image: front, ...(views ? { views: sides } : {}), output, costUsd: model3dCostUsd(spec, request) };
+}
+
+/** The clips a rigged model saved to `output` comes with. */
+export const clipPaths = (output: string): string[] => model3dClipPaths(output).map((clip) => clip.path);
+
+export function outputProblem(output: string, given: string | undefined): ExecutorFailure | undefined {
+  return extname(output).toLowerCase() === ".glb" ? undefined : executorFailure(usageError(`The output must be a .glb file, not ${given}.`));
 }
 
 const collectLater = (failure: StructuredError, record: JobRecord): StructuredError => ({ ...failure, error: `${failure.error} (job ${record.id})` });
@@ -111,14 +143,18 @@ const collectLater = (failure: StructuredError, record: JobRecord): StructuredEr
 export async function executeGenerateModel(options: GenerateModelOptions): Promise<GenerateModelSuccess | ExecutorFailure> {
   const checked = await checkModelRequest(options);
   if (!checked.success) return checked;
-  const { provider, spec, image, output, costUsd } = checked;
+  const { image, views } = checked;
+  return executeModel3dJob({ image, views, rig: options.rig, detail: options.detail }, checked, options);
+}
 
+/** Run a checked 3D request: one job, its record, its take, its saved files, and the report of the finished model. */
+export async function executeModel3dJob(request: Omit<Model3dRequest, "model">, checked: CheckedJob, options: RunJobOptions): Promise<GenerateModelSuccess | ExecutorFailure> {
+  const { provider, spec, output, costUsd } = checked;
   let record: JobRecord | undefined;
   const result = await runModel3d({
-    image,
+    ...request,
     provider,
     model: spec.id,
-    rig: options.rig,
     apiKey: options.apiKey,
     output: options.wait === false ? undefined : output,
     waitTimeoutMs: options.waitTimeoutMs,

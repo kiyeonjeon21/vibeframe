@@ -45,6 +45,14 @@ For a second shot of the same robot, write another stage file with another camer
 The model is copied into the project once.
 After you change a stage file, run the same `scene add` with `--force`.
 
+A character without a clip gets one from [`vibe generate rig`](models-3d.md#rigging), which costs $0.20 and needs a humanoid that faces +Z.
+It saves the walking character as its own file, so name that file as `src`, and as `clip` the name `vibe inspect model` shows for it:
+
+```bash
+vibe generate rig robot-stage.glb -o robot-rigged.glb
+vibe inspect model robot-rigged-walking.glb     # the name of the walking clip
+```
+
 ## The file
 
 Positions are in meters with +Y up, as in glTF, and angles are in degrees.

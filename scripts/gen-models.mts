@@ -14,6 +14,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const { MODEL_CATALOG } = await import("../packages/ai-providers/src/catalog/catalog.js");
+const { listModel3dChoices } = await import("../packages/ai-providers/src/model3d/registry.js");
 const { VIDEO_MODEL_FLAG } = await import("../packages/cli/src/utils/model-lifecycle.js");
 type Spec = (typeof MODEL_CATALOG)[number];
 
@@ -27,6 +28,7 @@ const KINDS: Array<{ kind: Spec["kind"]; title: string }> = [
   { kind: "image", title: "Image" },
   { kind: "video", title: "Video" },
   { kind: "model", title: "3D models" },
+  { kind: "rig", title: "3D rigging" },
   { kind: "speech", title: "Speech" },
   { kind: "music", title: "Music" },
   { kind: "sound-effect", title: "Sound effects" },
@@ -114,7 +116,7 @@ function choosing(): string[] {
     rows.push(`| \`vibe generate video -p ${provider}\` | ${flag} | ${values.map(flagValue).join(", ")} |`);
   }
   for (const provider of providers("model")) {
-    const models = MODEL_CATALOG.filter((m) => m.kind === "model" && m.provider === provider && usable(m));
+    const models = listModel3dChoices(provider).filter(usable);
     rows.push(`| \`vibe generate model\` | \`-m\` | ${models.map(flagValue).join(", ")} |`);
   }
   return ["", "### Choosing a model", "", "| Command | Flag | Values |", "|---|---|---|", ...rows];

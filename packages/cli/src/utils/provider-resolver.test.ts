@@ -124,6 +124,7 @@ describe("provider registry — derived shapes match v0.67 hardcoded arrays", ()
         "generate video -p seedance -i <image> (image-to-video)",
         "generate video -p seedance --ref-images <images...> (reference-to-video)",
         "generate model (3D model from an image)",
+        "generate rig (skeleton for a 3D model)",
       ],
       ELEVENLABS_API_KEY: [
         "generate narration",

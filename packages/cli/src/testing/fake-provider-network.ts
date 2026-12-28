@@ -84,6 +84,27 @@ export function klingResponse(data: unknown): Response {
   return jsonResponse({ code: 0, message: "SUCCEED", request_id: "fake", data });
 }
 
+const falFileUrl = (n: string | number) => `https://fake.media/fal-file/${n}`;
+
+/** The files uploaded to the fake fal storage, in order, with the URL a request then names each by. */
+export function falUploads(net: FakeProviderNetwork): Promise<Array<{ url: string; type: string; bytes: Buffer }>> {
+  return Promise.all(
+    net
+      .to("fake.media")
+      .filter((req) => req.method === "PUT")
+      .map(async (req) => {
+        const file = req.body as Blob;
+        return { url: falFileUrl(req.path.split("/").at(-1) ?? ""), type: file.type, bytes: Buffer.from(await file.arrayBuffer()) };
+      })
+  );
+}
+
+/** What fal answers for a finished Meshy rigging job: the character and its two clips, each at `https://fake.media/<name>.glb`. */
+export function falRigResult(): Record<string, unknown> {
+  const file = (name: string) => ({ url: `https://fake.media/${name}.glb`, content_type: "model/gltf-binary" });
+  return { rigged_character_glb: file("rigged"), basic_animations: { walking_glb: file("walk"), running_glb: file("run") } };
+}
+
 /**
  * Default happy-path routes for the providers a project build uses:
  * ElevenLabs (narration, music, Scribe transcription), Gemini narration
@@ -95,6 +116,7 @@ export function klingResponse(data: unknown): Response {
 export function createFakeProviderNetwork(): FakeProviderNetwork {
   const net = new FakeProviderNetwork();
   let falRequests = 0;
+  let falFiles = 0;
   let runwayTasks = 0;
   let grokRequests = 0;
   let klingTasks = 0;
@@ -136,11 +158,12 @@ export function createFakeProviderNetwork(): FakeProviderNetwork {
         "x-fal-request-id": req.path.split("/").at(-1) ?? "",
       })
     )
-    // fal storage: local frames are uploaded before a Seedance submit.
-    .on("POST", "rest.fal.ai", /^\/storage\/upload\/initiate$/, () =>
-      jsonResponse({ upload_url: "https://fake.media/fal-upload", file_url: "https://fake.media/fal-frame.png" })
-    )
-    .on("PUT", "fake.media", /^\/fal-upload$/, () => new Response(null, { status: 200 }))
+    // fal storage: local files are uploaded before a submit, each to a URL of its own (see `falUploads`).
+    .on("POST", "rest.fal.ai", /^\/storage\/upload\/initiate$/, () => {
+      const n = ++falFiles;
+      return jsonResponse({ upload_url: `https://fake.media/fal-upload/${n}`, file_url: falFileUrl(n) });
+    })
+    .on("PUT", "fake.media", /^\/fal-upload\/\d+$/, () => new Response(null, { status: 200 }))
     // Kling legacy API: `/v1/videos/{type}` tasks, `succeed` on the first poll.
     .on("POST", KLING_HOST, /^\/v1\/videos\/(text2video|image2video)$/, () =>
       klingResponse({ task_id: `kling-${++klingTasks}`, task_status: "submitted" })

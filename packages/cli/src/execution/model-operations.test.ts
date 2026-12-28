@@ -43,6 +43,17 @@ describe("model.edit", () => {
     expect((await edit({ output: "small.glb", height: 1 })).ok).toBe(false);
   });
 
+  it("turns a model as its only edit, and refuses a turn that is not a number", async () => {
+    // The 1 x 2 x 1 tetrahedron stands on +X and +Z, so the turn must swap the two.
+    const result = await edit({ output: "turned.glb", turn: 90 });
+    expect(result).toMatchObject({ ok: true, receipt: { status: "completed", cost: { usd: 0 } } });
+    const { bounds } = (result as unknown as { receipt: { result: { inspection: { model: { bounds: { min: number[]; max: number[] } } } } } }).receipt.result.inspection.model;
+    [0, 0, -1].forEach((value, i) => expect(bounds.min[i]).toBeCloseTo(value, 5));
+    [1, 2, 0].forEach((value, i) => expect(bounds.max[i]).toBeCloseTo(value, 5));
+    expect((await edit({ output: "bad.glb", turn: "90" })).ok).toBe(false);
+    expect((await edit({ output: "bad.glb", turn: Number.NaN })).ok).toBe(false);
+  });
+
   it("refuses a request with no edit, or an output of another type", async () => {
     const nothing = await edit({ output: "same.glb" });
     expect(nothing.ok ? "" : nothing.failure.error).toMatch(/Nothing to do/);

@@ -22,7 +22,9 @@ models_in_use:
   - bytedance/seedance-2.5/flash/reference-to-video
   - fal-ai/trellis              # `generate model`, the default
   - tripo3d/h3.5/image-to-3d
+  - tripo3d/h3.5/multiview-to-3d  # `generate model` with more than one view
   - meshy/v7.5/image-to-3d
+  - fal-ai/meshy/rigging        # `generate rig`
 models_recommended: []
 ---
 
@@ -52,19 +54,32 @@ Per-second figures below are fal's own 16:9 approximations.
 
 ### 3D models
 
-All three are `active` with `license_type: commercial` and no `retires_at` (probe, 2026-12-28).
+TRELLIS, Tripo image-to-3d and Meshy image-to-3d are `active` with `license_type: commercial` and no `retires_at` (probe, 2026-12-28).
+The multiview and rigging rows are from their docs pages (docs, 2026-12-28).
 VibeFrame's catalog ID is the endpoint.
 
 | ID | Price per generation | Input we send | Output |
 |---|---|---|---|
 | `fal-ai/trellis` | $0.02 | `image_url` | `model_mesh` (GLB) |
-| `tripo3d/h3.5/image-to-3d` | $0.40 with standard textures (the default); $0.30 untextured, $0.50 detailed, $0.60 extreme, detailed geometry +$0.15 | `image_url` | `model_urls.glb` or `.pbr_model`; `model_mesh` may be a GLB or an FBX |
+| `tripo3d/h3.5/image-to-3d` | $0.40 with standard textures (the default); $0.30 untextured, $0.50 detailed, $0.60 extreme, detailed geometry +$0.15 | `image_url`; for `--detail` also `geometry_quality: "detailed"` and `texture_quality: "detailed"` | `model_urls.glb` or `.pbr_model`; `model_mesh` may be a GLB or an FBX |
+| `tripo3d/h3.5/multiview-to-3d` | $0.40 with standard textures (the default), for 2 to 4 views; $0.50 detailed, detailed geometry +$0.15 | `image_urls`; for `--detail` the same two members | `model_urls` and `model_mesh`, as above |
 | `meshy/v7.5/image-to-3d` | $1.20 with 2K or 4K textures (the default); $0.80 untextured, $1.40 with 8K; rigging +$0.20, animation +$0.12 | `image_url`, `target_formats: ["glb"]`; for `--rig` also `enable_rigging`, `should_remesh` (rigging requires it) and `pose_mode: "a-pose"` | `model_glb`; rigged: `rigged_character_glb` and `basic_animations.walking_glb`, `.running_glb` |
+| `fal-ai/meshy/rigging` | $0.20; animation +$0.12 | `model_url` (a GLB, required), `height_meters` (default 1.7), `include_fingers` (default false) | `rigged_character_glb`, `basic_animations.walking_glb` and `.running_glb`, `rig_task_id` |
+
+`--detail` is detailed textures ($0.50) plus detailed geometry ($0.15), so $0.65 on both Tripo endpoints.
+On both, `texture_quality` is `standard`, `detailed` or `extreme`, and `geometry_quality` is `standard` or `detailed` (docs).
+`image_urls` takes 2 to 4 URLs in the order front, left, back, right, and the front is required (docs).
+How to mark a missing middle view is not documented; the page's own example sends only a front and a back.
+We send the given views in that order without gaps.
+A front and a back are read as such (probe, 2026-12-28); a gap before a right view is unverified.
+We never send `enable_animation` to the rigging endpoint, because it costs extra.
+A model that cannot be rigged fails with a 422 (docs).
 
 `meshy/v7/*` retires 2026-12-31; use 7.5 (docs).
 
 One TRELLIS run through `vibe generate model` took 66 s from start to saved file, and gave a 1.3 MB GLB with 9,586 triangles, one 1024 px texture, and a longest side of about 1 unit (probe, 2026-12-28).
-Tripo and Meshy were not run: their output fields are from the docs.
+One multiview run with a front, a back and `--detail` took 302 s, and gave a 166 MB GLB with 4,997,470 triangles, one material with three 4096 px textures, a height of about 1 unit, and a front that faces +X (probe, 2026-12-28).
+Tripo with one image, Meshy, and the rigging endpoint were not run: their inputs, output fields and prices are from the docs, and our code for them was only tested against a fake network.
 
 ## API shape
 
@@ -122,6 +137,7 @@ Tripo and Meshy were not run: their output fields are from the docs.
 ## Sources
 
 - https://fal.ai/models/fal-ai/trellis/llms.txt, https://fal.ai/models/tripo3d/h3.5/image-to-3d/llms.txt, https://fal.ai/models/meshy/v7.5/image-to-3d/llms.txt (2026-12-28)
+- https://fal.ai/models/tripo3d/h3.5/multiview-to-3d/llms.txt, https://fal.ai/models/fal-ai/meshy/rigging/llms.txt (2026-12-28)
 - Live probe, 2026-10-04: `GET https://api.fal.ai/v1/models?q=seedance`, `?q=seedream`, `?q=flux-2`.
 - Likeness 422 observation, 2026-07-26: MODELS.md, commits 068af98 (#319) and 66f383e (#325).
 - https://fal.ai/models/bytedance/seedance-2.0/text-to-video/llms.txt (2026-10-04)

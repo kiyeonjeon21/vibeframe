@@ -69,7 +69,7 @@ export function applyTier<T extends Command>(cmd: T, tier: CostTier): T {
   cmd.addHelpText("after", () => {
     const estimate = COST_ESTIMATES[commandPath(cmd)];
     const range = estimate && estimate.max > 0
-      ? `about $${estimate.min.toFixed(2)}-$${estimate.max.toFixed(2)} ${estimate.unit}`
+      ? `about ${[...new Set([estimate.min, estimate.max])].map((usd) => `$${usd.toFixed(2)}`).join("-")} ${estimate.unit}`
       : TIER_DESCRIPTION[tier];
     return `\n${TIER_COLOR[tier](`Cost: ${tier} (${range})`)}\n`;
   });

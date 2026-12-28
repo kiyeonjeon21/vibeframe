@@ -94,6 +94,7 @@ unless noted) · **OW** = openWorldHint:true (calls an external provider).
 | generate_thumbnail | W, OW | `{"videoPath":"sample.mp4","outputPath":"thumb.png"}` |
 | generate_motion | W, OW | `{"description":"counter counting to 100"}` |
 | generate_model | W, OW | `{"image":"robot.png"}` (paid - confirm spend) |
+| generate_rig | W, OW | `{"model":"robot.glb"}` (paid - confirm spend) |
 | generate_video | W, OW | `{"prompt":"waves at sunset","duration":5}` (high cost - confirm spend) |
 | generate_video_cancel | W, OW | `{"taskId":"<id>"}` |
 | generate_video_extend | W, OW | `{"videoId":"<id>","prompt":"keep panning"}` |
