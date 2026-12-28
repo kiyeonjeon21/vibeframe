@@ -17,6 +17,9 @@ import { commandExists, execSafe } from "../utils/exec-safe.js";
 import type { Artifact, ArtifactMediaType, ValidationCheck } from "./contract.js";
 import { SAFE_INPUT_ARGS } from "./local-media.js";
 
+/** A 3D model as one binary glTF 2.0 file. */
+export const GLB_MIME = "model/gltf-binary";
+
 /** The MIME type each supported output extension promises. */
 export const EXTENSION_MIME: Readonly<Record<string, string>> = {
   ".png": "image/png",
@@ -26,6 +29,7 @@ export const EXTENSION_MIME: Readonly<Record<string, string>> = {
   ".gif": "image/gif",
   ".mp4": "video/mp4",
   ".mov": "video/quicktime",
+  ".glb": GLB_MIME,
 };
 
 export function mimeForExtension(path: string): string | undefined {
@@ -51,6 +55,7 @@ export function detectMime(head: Buffer): string {
     return "video/mp4";
   }
   if (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return "video/x-matroska";
+  if (head.length >= 4 && head.toString("ascii", 0, 4) === "glTF") return GLB_MIME;
   if (head.length >= 4 && head.toString("ascii", 0, 4) === "OggS") return "audio/ogg";
   if (head.length >= 4 && head.toString("ascii", 0, 4) === "fLaC") return "audio/flac";
   if (head.length >= 3 && head.toString("ascii", 0, 3) === "ID3") return "audio/mpeg";
@@ -62,6 +67,7 @@ export function mediaTypeOf(mime: string): ArtifactMediaType {
   if (mime.startsWith("image/")) return "image";
   if (mime.startsWith("video/")) return "video";
   if (mime.startsWith("audio/")) return "audio";
+  if (mime.startsWith("model/")) return "model";
   return "other";
 }
 

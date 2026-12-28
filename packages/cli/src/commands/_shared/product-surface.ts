@@ -89,6 +89,7 @@ const EXPLICIT_COMMAND_METADATA: Record<string, ProductSurfaceMetadata> = {
   "inspect.project": { surface: "public" },
   "inspect.render": { surface: "public" },
   "inspect.media": { surface: "public" },
+  "inspect.model": { surface: "public", note: "3D model (GLB) check; free, local, no key." },
 
   "audio.transcribe": { surface: "public" },
   "audio.dub": { surface: "public" },

@@ -33,13 +33,13 @@ export const MAX_STEP_ATTEMPTS = 10;
 /** Step ids and input names: a letter, then letters, digits, `_` or `-`. No dots, so references stay unambiguous. */
 export const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
-export const WORKFLOW_INPUT_TYPES = ["string", "number", "integer", "boolean", "image", "video", "audio"] as const;
+export const WORKFLOW_INPUT_TYPES = ["string", "number", "integer", "boolean", "image", "video", "audio", "model"] as const;
 export type WorkflowInputType = (typeof WORKFLOW_INPUT_TYPES)[number];
 
 /** Input types whose value is a file path, checked by its magic bytes. */
-export const FILE_INPUT_TYPES: readonly WorkflowInputType[] = ["image", "video", "audio"];
+export const FILE_INPUT_TYPES: readonly WorkflowInputType[] = ["image", "video", "audio", "model"];
 
-export function isFileInputType(type: WorkflowInputType): type is "image" | "video" | "audio" {
+export function isFileInputType(type: WorkflowInputType): type is "image" | "video" | "audio" | "model" {
   return FILE_INPUT_TYPES.includes(type);
 }
 

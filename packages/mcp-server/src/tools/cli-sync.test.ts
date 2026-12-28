@@ -130,6 +130,7 @@ const CLI_TO_MANIFEST: Record<string, string | null> = {
   "detect beats":   "detect_beats",
   // inspect (was: analyze — manifest tool names keep `analyze_*` prefix)
   "inspect media":   "inspect_media",
+  "inspect model":   "inspect_model",
   "inspect project": "inspect_project",
   "inspect render":  "inspect_render",
   // guide — all topics route through the single `guide`

@@ -68,6 +68,8 @@ notes.
   capture loop.
 - **GSAP** — the animation runtime inside scene compositions
   (loaded from CDN at scene-render time; bundled by Hyperframes' producer).
+- **[glTF Validator](https://github.com/KhronosGroup/glTF-Validator)** (Khronos
+  Group, Apache 2.0) - the validity checks of `vibe inspect model`.
 - **Remotion** — `vibe generate motion` shells out to `npx remotion`
   for the React-component motion-graphics path. Optional dependency; only
   invoked when the user explicitly runs that command.

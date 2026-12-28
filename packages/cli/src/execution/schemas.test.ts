@@ -5,7 +5,7 @@
  * properties, so a field added to the types without the schema fails here.
  */
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ffmpegToolsAvailable } from "../commands/_shared/ffmpeg-gate.js";
+import { packGlb, tetrahedron } from "../commands/_shared/model3d/glb-fixture.js";
 import { createFakeProviderNetwork } from "../testing/fake-provider-network.js";
 import { CONTRACT_VERSION, OPERATION_IDS, type ExecutionResult, type Receipt } from "./contract.js";
 import { listCapabilities } from "./capabilities.js";
@@ -292,6 +293,12 @@ describe("the committed schemas", () => {
     expectValid(validateReceipt, await receipt("media.resize", { input: "in.png", width: 32, height: 32, output: "out.png" }));
     expectValid(validateReceipt, await receipt("media.thumbnail", { input: "in.png", width: 16, height: 9, output: "thumb.jpg" }));
     expectValid(validateReceipt, await receipt("media.inspect", { input: "in.png" }));
+  });
+
+  it("validate a model.inspect receipt", async () => {
+    const { json, bin } = tetrahedron();
+    writeFileSync(join(cwd, "model.glb"), packGlb(json, bin));
+    expectValid(validateReceipt, await receipt("model.inspect", { input: "model.glb" }));
   });
 
   it.skipIf(!ffmpegToolsAvailable())("validate the mock video and media.transcode receipts", async () => {

@@ -17,7 +17,7 @@ import type { RoutingDecision, RoutingRequest } from "./routing.js";
 
 export const CONTRACT_VERSION = "1";
 
-export const OPERATION_IDS = ["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "video.generate"] as const;
+export const OPERATION_IDS = ["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.inspect", "video.generate"] as const;
 export type OperationId = (typeof OPERATION_IDS)[number];
 
 export function isOperationId(value: string): value is OperationId {
@@ -151,7 +151,8 @@ export interface ExecutionContext {
   replaceOutput?: { path: string; sha256: string };
 }
 
-export type ArtifactMediaType = "image" | "video" | "audio" | "other";
+/** `model` is a 3D model file (MIME `model/*`), never an AI model. */
+export type ArtifactMediaType = "image" | "video" | "audio" | "model" | "other";
 
 export interface Artifact {
   role: "input" | "output";
@@ -245,7 +246,7 @@ export interface Receipt {
     /** `performed` only when an outcome contract's semantic evaluator ran; its result is in `outcome.semantic`. */
     semantic: { status: "not-performed" | "performed" };
   };
-  /** Operation data that is not a file, e.g. the probe of media.inspect. */
+  /** Operation data that is not a file, e.g. the probe of media.inspect or the report of model.inspect. */
   result?: Record<string, unknown>;
   /** The take a paid generation recorded; its cost is the take's. */
   takeId?: string;

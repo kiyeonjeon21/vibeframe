@@ -152,7 +152,7 @@ An input with no default is required unless it sets `required: false`.
 | Type | Value |
 | --- | --- |
 | `string`, `number`, `integer`, `boolean` | A value of that type. |
-| `image`, `video`, `audio` | A path to a file of that kind, checked by its content, inside the working directory. |
+| `image`, `video`, `audio`, `model` (a 3D model, GLB) | A path to a file of that kind, checked by its content, inside the working directory. |
 
 Give inputs on the command line with `--input name=value`, once per input; text is converted to the declared type:
 

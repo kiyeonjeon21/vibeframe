@@ -52,7 +52,7 @@
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["string", "number", "integer", "boolean", "image", "video", "audio"] },
+        "type": { "enum": ["string", "number", "integer", "boolean", "image", "video", "audio", "model"] },
         "description": { "type": "string" },
         "required": { "type": "boolean", "description": "Default: true when the input has no default." },
         "default": { "$ref": "#/$defs/scalar" }
@@ -66,7 +66,7 @@
         "id": { "$ref": "#/$defs/name" },
         "operation": {
           "description": "A contract operation id (vibe capability list), or approval: a gate that pauses the run until the user approves it.",
-          "enum": ["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "video.generate", "approval"]
+          "enum": ["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.inspect", "video.generate", "approval"]
         },
         "description": { "type": "string" },
         "params": {

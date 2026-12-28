@@ -22,6 +22,7 @@ import {
   type ParametersSchema,
   type ProviderDescriptor,
 } from "./contract.js";
+import { GLB_MIME } from "./artifacts.js";
 import { configuredLocalEndpoint } from "./local-endpoints.js";
 import { VIDEO_OUTPUT_TYPES, videoParameters, videoProviders } from "./video-generate.js";
 
@@ -243,6 +244,25 @@ function mediaTranscode(): CapabilityDescriptor {
   };
 }
 
+function modelInspect(): CapabilityDescriptor {
+  return {
+    schemaVersion: CONTRACT_VERSION,
+    operation: "model.inspect",
+    capabilityVersion: "1",
+    description:
+      "Check a 3D model (GLB) with the Khronos glTF validator and report its geometry, size in meters, textures, skeletons and animation clips in the receipt's result. A model with errors still completes: the verdict is result.status (pass, warn or fail).",
+    inputMediaTypes: [GLB_MIME],
+    outputMediaTypes: [],
+    parameters: params(["input"], {
+      input: { type: "string", minLength: 1, file: "input", description: "GLB file to inspect." },
+    }),
+    providers: [],
+    executionMode: "sync",
+    cost: { ...LOCAL_COST, basis: "Runs in this process; no provider or external tool is called." },
+    location: "local",
+  };
+}
+
 /** The built-in video provider: animates the request's image locally with FFmpeg, free and keyless, inside a job. */
 function mockVideoProvider(): ProviderDescriptor {
   return {
@@ -286,6 +306,7 @@ const BUILDERS: Record<OperationId, () => CapabilityDescriptor> = {
   "media.thumbnail": mediaThumbnail,
   "media.inspect": mediaInspect,
   "media.transcode": mediaTranscode,
+  "model.inspect": modelInspect,
   "video.generate": videoGenerate,
 };
 

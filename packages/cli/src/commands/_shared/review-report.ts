@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 
 export type ReviewSeverity = "error" | "warning" | "info";
 export type ReviewStatus = "pass" | "warn" | "fail";
-export type ReviewMode = "project" | "render";
+export type ReviewMode = "project" | "render" | "model";
 export type ReviewFixOwner = "vibe" | "host-agent";
 export type ReviewActionKind = "command" | "agent" | "manual";
 export type ReviewActionCostTier = "free" | "low" | "high" | "very-high" | "unknown";

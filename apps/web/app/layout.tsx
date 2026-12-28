@@ -11,7 +11,7 @@ const inter = Inter({ subsets: ["latin"] });
 // directory listing + MCP tool name regex), so they stay in sync with the
 // source. Falls back to conservative static numbers if env var lookup fails.
 const AI_PROVIDERS = process.env.NEXT_PUBLIC_AI_PROVIDERS ?? "13";
-const MCP_TOOLS = process.env.NEXT_PUBLIC_MCP_TOOLS ?? "86";
+const MCP_TOOLS = process.env.NEXT_PUBLIC_MCP_TOOLS ?? "87";
 const SHARE_TITLE = "VibeFrame - the media execution engine for humans and agents";
 const SHARE_DESCRIPTION = `Any media. Any model. Any agent. One execution layer. Run generation on your own provider keys with a price before you pay, a ceiling a run cannot cross, and a record of every result. Video is the first workload. ${AI_PROVIDERS} AI providers, ${MCP_TOOLS} MCP tools, MIT.`;
 

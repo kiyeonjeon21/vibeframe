@@ -42,7 +42,7 @@
   "properties": {
     "schemaVersion": { "const": "1" },
     "executionId": { "type": "string", "pattern": "^exec_[0-9a-z]+_[0-9a-f]{8}$" },
-    "operation": { "enum": ["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "video.generate"] },
+    "operation": { "enum": ["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.inspect", "video.generate"] },
     "status": {
       "description": "partial only under an outcome contract: the run delivered whole artifacts that do not meet a requirement (or fewer than asked for).",
       "enum": ["completed", "partial", "failed"]
@@ -553,7 +553,7 @@
           }
         },
         "bytes": { "type": "integer", "minimum": 0 },
-        "mediaType": { "enum": ["image", "video", "audio", "other"] },
+        "mediaType": { "enum": ["image", "video", "audio", "model", "other"] },
         "mimeType": { "type": "string", "minLength": 1 },
         "width": { "type": "integer", "minimum": 1 },
         "height": { "type": "integer", "minimum": 1 }
