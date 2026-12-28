@@ -90,18 +90,10 @@ jobs:
         run: pnpm build
 
       # The local media operations, the artifact checks and their tests need
-      # FFmpeg and ffprobe; without them those tests skip. The apt mirror
-      # fails or hangs now and then, so each attempt has a time limit and the
-      # install is retried.
+      # FFmpeg and ffprobe; without them those tests skip.
       - if: needs.changes.outputs.code == 'true'
         name: Install FFmpeg
-        run: |
-          for attempt in 1 2 3; do
-            sudo timeout 60 apt-get update && sudo timeout 120 apt-get install -y --no-install-recommends ffmpeg && exit 0
-            echo "FFmpeg install attempt $attempt failed; retrying"
-            sleep 10
-          done
-          exit 1
+        uses: ./.github/actions/install-ffmpeg
 
       - if: needs.changes.outputs.code == 'true'
         name: Test
@@ -178,13 +170,7 @@ jobs:
 
       - if: needs.changes.outputs.code == 'true'
         name: Install FFmpeg
-        run: |
-          for attempt in 1 2 3; do
-            sudo timeout 60 apt-get update && sudo timeout 120 apt-get install -y --no-install-recommends ffmpeg && exit 0
-            echo "FFmpeg install attempt $attempt failed; retrying"
-            sleep 10
-          done
-          exit 1
+        uses: ./.github/actions/install-ffmpeg
 
       - if: needs.changes.outputs.code == 'true'
         name: Integration tests
