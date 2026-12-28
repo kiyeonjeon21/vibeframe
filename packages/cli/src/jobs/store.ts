@@ -47,9 +47,10 @@ import {
   writeSync,
 } from "node:fs";
 
-import type { VideoJob, VideoUsage } from "@vibeframe/ai-providers";
+import type { VideoUsage } from "@vibeframe/ai-providers";
 
-import type { CallerContext, Receipt, ReceiptCost } from "../execution/contract.js";
+import type { Artifact, CallerContext, Receipt, ReceiptCost } from "../execution/contract.js";
+import type { ExternalHandle } from "../execution/external.js";
 import type { AttemptEvidence, OutcomeContract, StopDetail, StopReason } from "../execution/outcome.js";
 import type { RoutingDecision, RoutingRequest } from "../execution/routing.js";
 import { crc32 } from "../execution/mock-image.js";
@@ -184,7 +185,7 @@ export interface JobExternal {
   provider: string;
   id: string;
   /** The provider's job handle as plain JSON, enough to poll, cancel, or download from another process. */
-  handle: VideoJob | null;
+  handle: ExternalHandle | null;
 }
 
 export interface JobArtifact {
@@ -217,6 +218,12 @@ export interface Job {
   /** 1 on submit; each retry adds one. */
   attempts: number;
   external: JobExternal | null;
+  /**
+   * The files the accepted external request read, hashed before it was sent,
+   * so the receipt names what was used even if a file changed since. Absent
+   * on jobs that ran here and on jobs written before it was recorded.
+   */
+  inputs?: Artifact[];
   takeId: string | null;
   artifacts: JobArtifact[];
   error: JobError | null;
@@ -285,6 +292,7 @@ export type JobPatch = Partial<
     | "provider"
     | "model"
     | "external"
+    | "inputs"
     | "takeId"
     | "artifacts"
     | "error"

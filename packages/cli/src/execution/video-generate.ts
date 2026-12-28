@@ -7,8 +7,9 @@
  * as a durable job, so this module does not run it. It describes the
  * operation (providers from the video registry, models from the catalog)
  * and prepares a request: every refusal that needs no network happens here,
- * and what comes back is what the job engine hands to executeVideoGenerate
- * (which records the take at submit) plus the expected cost.
+ * and what comes back is the plan the job engine prices and submits
+ * through executeVideoGenerate (which records the take at submit).
+ * `openVideoJobs` follows the accepted job.
  *
  * Nothing here names a provider or a model: providers come from
  * VIDEO_GENERATOR_PROVIDERS, models and their limits from the catalog, keys
@@ -20,15 +21,16 @@ import { existsSync } from "node:fs";
 
 import { VIDEO_GENERATOR_PROVIDERS, defaultModel, findModel, listModels, modelLifecycle, type VideoRequest } from "@vibeframe/ai-providers";
 
-import type { VideoGenerateOptions } from "../commands/ai-video.js";
-import { VIDEO_PROVIDER_ENV, VIDEO_PROVIDER_LABELS, expectedVideoCostUsd } from "../commands/_shared/video-jobs.js";
+import { executeVideoGenerate, type VideoGenerateOptions } from "../commands/ai-video.js";
+import { VIDEO_PROVIDER_ENV, VIDEO_PROVIDER_LABELS, expectedVideoCostUsd, openWorkspaceVideoGenerator } from "../commands/_shared/video-jobs.js";
 import { failureFromError, notFoundError, usageError, type StructuredError } from "../commands/output.js";
 import { resolveWorkspaceApiKey } from "../utils/api-key.js";
 import { videoModelFlagsFor, videoRequestProblem } from "../utils/model-lifecycle.js";
 import { resolveProvider } from "../utils/provider-resolver.js";
-import { detectFileMime, mimeForExtension } from "./artifacts.js";
+import { artifactFor, detectFileMime, mimeForExtension } from "./artifacts.js";
 import { IMAGE_OUTPUT_TYPES } from "./capabilities.js";
-import type { ExecutionContext, ParameterSchema, ProviderDescriptor } from "./contract.js";
+import type { Artifact, ExecutionContext, ParameterSchema, ProviderDescriptor } from "./contract.js";
+import type { ExternalJobs, ExternalPlan } from "./external.js";
 import type { RoutingReasonCode } from "./routing.js";
 import { existingOutput, resolveFileParam, takeCommandFor } from "./execute.js";
 
@@ -101,28 +103,17 @@ export function videoParameters(providers: ProviderDescriptor[]): Record<string,
 export type TargetRefusalCode = Extract<RoutingReasonCode, "not_listed" | "unsupported_parameter" | "unknown_model" | "retired_model" | "unsupported_request">;
 
 /** A checked video.generate request: what the job engine needs to submit, poll, and price it. */
-export interface VideoGeneratePlan {
-  /** Video registry id. */
-  provider: string;
-  /** Catalog id of the model the job runs on. */
-  model: string;
+export interface VideoGeneratePlan extends ExternalPlan {
   /**
    * The options for executeVideoGenerate. They submit without waiting
    * (`wait: false`) and carry the take context, so the take is recorded at
-   * submit; the engine adds `onSubmitted` to persist the job handle.
+   * submit; `submit` adds `onSubmitted` to hand over the job handle.
    */
   options: VideoGenerateOptions;
   /** Absolute path the finished clip is also copied to, when the request named one. */
   output?: string;
   /** The MIME type the output's extension promises. */
   outputMimeType?: string;
-  /**
-   * What the request is expected to cost in USD, priced from the catalog;
-   * undefined when the catalog cannot price it. Opens no connection. Rejects
-   * with the ProviderError a provider that meters its submissions would
-   * refuse the request with.
-   */
-  expectedCostUsd(): Promise<number | undefined>;
 }
 
 type Params = Record<string, unknown>;
@@ -251,10 +242,12 @@ export async function planVideoGenerate(
   const { provider, flags } = target;
 
   let image: string | undefined;
+  const inputs: Artifact[] = [];
   if (params.image !== undefined) {
     const checked = await checkVideoImage(params.image as string, ctx);
     if ("failure" in checked) return checked;
     image = checked.path;
+    inputs.push(await artifactFor(image, "input"));
   }
 
   let output: string | undefined;
@@ -287,26 +280,49 @@ export async function planVideoGenerate(
   const duration = params.duration as number | undefined;
   const ratio = params.ratio as VideoRequest["aspectRatio"] | undefined;
   const request = videoRequestFor(target.model, params);
+  const options: VideoGenerateOptions = {
+    prompt: request.prompt,
+    provider: provider as VideoGenerateOptions["provider"],
+    ...flags,
+    duration,
+    ratio,
+    resolution: request.resolution,
+    seed: request.seed,
+    negative: request.negativePrompt,
+    ...(image ? { image } : {}),
+    wait: false,
+    take: { via: ctx.via, command: takeCommandFor(ctx.via, "job submit", "job_submit"), cwd: ctx.cwd },
+    ...(apiKey ? { apiKey } : {}),
+  };
   return {
     plan: {
       provider,
       model: target.model,
-      options: {
-        prompt: request.prompt,
-        provider: provider as VideoGenerateOptions["provider"],
-        ...flags,
-        duration,
-        ratio,
-        resolution: request.resolution,
-        seed: request.seed,
-        negative: request.negativePrompt,
-        ...(image ? { image } : {}),
-        wait: false,
-        take: { via: ctx.via, command: takeCommandFor(ctx.via, "job submit", "job_submit"), cwd: ctx.cwd },
-        ...(apiKey ? { apiKey } : {}),
-      },
+      inputs,
+      options,
       ...(output ? { output, outputMimeType } : {}),
       expectedCostUsd: () => expectedVideoCostUsd(provider, request),
+      submit: (onAccepted) => executeVideoGenerate({ ...options, onSubmitted: onAccepted }),
     },
+  };
+}
+
+/** The video jobs of `provider`, polled and cancelled with the key the workspace `cwd` resolves to. */
+export async function openVideoJobs(provider: string, cwd: string): Promise<ExternalJobs> {
+  const generator = await openWorkspaceVideoGenerator(provider, cwd);
+  return {
+    async poll(handle) {
+      const state = await generator.getVideoJob(handle);
+      return {
+        status: state.status,
+        error: state.error,
+        usage: state.usage,
+        download: async () => {
+          const file = generator.fetchVideo ? await generator.fetchVideo(handle, state) : { bytes: await generator.downloadVideo(handle, state) };
+          return [{ ...file, mimeType: "video/mp4" }];
+        },
+      };
+    },
+    ...(generator.cancelVideoJob ? { cancel: (handle) => generator.cancelVideoJob!(handle) } : {}),
   };
 }
