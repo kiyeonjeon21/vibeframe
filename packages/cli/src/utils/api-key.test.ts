@@ -64,6 +64,16 @@ describe("api-key utilities", () => {
     });
   });
 
+  it("reads fal's own FAL_KEY when FAL_API_KEY is not set", async () => {
+    process.env.VIBE_NO_DOTENV = "1"; // Keep the repository's own .env out of it.
+    delete process.env.FAL_API_KEY;
+    process.env.FAL_KEY = "from-fal-key";
+    expect(hasApiKey("FAL_API_KEY")).toBe(true);
+    expect(await getApiKey("FAL_API_KEY", "fal.ai")).toBe("from-fal-key");
+    process.env.FAL_API_KEY = "from-fal-api-key";
+    expect(await getApiKey("FAL_API_KEY", "fal.ai")).toBe("from-fal-api-key");
+  });
+
   describe("getApiKey", () => {
     it("maps Seedance fal.ai env var to the stored config provider key", () => {
       expect(providerKeyForEnvVar("FAL_API_KEY")).toBe("fal");

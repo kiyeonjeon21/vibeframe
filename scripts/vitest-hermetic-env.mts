@@ -22,7 +22,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const KEY_SHAPED = /_(API_KEY|API_SECRET|API_TOKEN|ACCESS_KEY_ID|SECRET_ACCESS_KEY)$/;
+const KEY_SHAPED = /_(KEY|API_SECRET|API_TOKEN|ACCESS_KEY_ID)$/;
 
 for (const name of Object.keys(process.env)) {
   if (KEY_SHAPED.test(name)) delete process.env[name];

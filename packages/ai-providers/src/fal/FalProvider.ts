@@ -1,4 +1,3 @@
-import { ApiError, createFalClient, type FalClient } from "@fal-ai/client";
 import type {
   AIProvider,
   AICapability,
@@ -7,9 +6,10 @@ import type {
 } from "../interface/types.js";
 import { findModel, modelAliases } from "../catalog/catalog.js";
 import type { VideoContinuation, VideoDownload, VideoGenerator, VideoJob, VideoJobState, VideoRequest } from "../video/contract.js";
-import { ProviderError, classifyProviderError, isProviderError } from "../shared/errors.js";
-import { fetchDeclaredBytes, parseErrorBody, providerRequest } from "../shared/http.js";
+import { ProviderError } from "../shared/errors.js";
+import { fetchDeclaredBytes } from "../shared/http.js";
 import { resolveVideoModel } from "../video/models.js";
+import { FalQueue } from "./queue.js";
 
 /**
  * fal.ai endpoints for ByteDance Seedance 2.0.
@@ -136,30 +136,10 @@ interface SeedanceOutput {
 }
 
 /**
- * Provider hosting ByteDance Seedance 2.0 via fal.ai.
- *
- * Implements both `text-to-video` and `image-to-video` against the same
- * underlying client. Uses `client.subscribe()` so the call blocks until
- * the queue produces a final URL — avoids exposing the queue lifecycle
- * to the rest of the codebase, which expects synchronous-feeling
- * `generateVideo` semantics like the other providers.
- *
- * `generate_audio` defaults to `true` on the upstream API: Seedance
- * synthesises native sound effects + speech alongside the video, so a
- * narrated scene-render does NOT need our v0.55 ffmpeg audio mux to
- * carry an audio track. Useful when the caller is happy to let the
- * model compose the soundtrack.
- */
-/**
  * ByteDance Seedance on fal.ai.
  *
- * Submits through `providerRequest`: fal's client resends a submit up to
- * four times after a 5xx, with no way to turn that off, and each can start a
- * paid job.
- *
- * Runs on fal's queue API (submit, status, result, cancel) rather than the
- * blocking `subscribe`, so a job keeps its request ID from the moment it is
- * accepted and survives the caller crashing mid-wait.
+ * This class knows Seedance: its endpoints, inputs and output. The queue,
+ * uploads and errors, which every fal model shares, are in `FalQueue`.
  */
 export class FalProvider implements AIProvider, VideoGenerator {
   id = "seedance";
@@ -175,23 +155,20 @@ export class FalProvider implements AIProvider, VideoGenerator {
     return [];
   }
 
-  private client?: FalClient;
-  private apiKey?: string;
+  private queue?: FalQueue;
 
   async initialize(config: ProviderConfig): Promise<void> {
-    this.apiKey = config.apiKey;
-    if (!this.apiKey) return;
-    this.client = createFalClient({ credentials: this.apiKey });
+    this.queue = config.apiKey ? new FalQueue(this.id, config.apiKey) : undefined;
   }
 
   isConfigured(): boolean {
-    return !!this.apiKey && !!this.client;
+    return !!this.queue;
   }
 
   // ── VideoGenerator ────────────────────────────────────────────────────
 
   async submitVideo(request: VideoRequest): Promise<VideoJob> {
-    const client = this.requireClient();
+    const queue = this.requireQueue();
     if (request.from) {
       throw new ProviderError({
         kind: "unsupported",
@@ -201,9 +178,9 @@ export class FalProvider implements AIProvider, VideoGenerator {
     }
     const variant = resolveVideoModel(this.id, request.model).id as SeedanceVariant;
 
-    const references = await this.falCall(() => normaliseReferences(request.references, client));
+    const references = await normaliseReferences(request.references, queue);
     const hasReferences = references.length > 0;
-    const image = !hasReferences && request.image ? await this.falCall(() => toFalUrl(client, request.image!)) : undefined;
+    const image = !hasReferences && request.image ? await queue.publicUrl(request.image) : undefined;
     const endpoint = hasReferences
       ? ENDPOINT_REFERENCE_TO_VIDEO[variant]
       : image
@@ -232,21 +209,12 @@ export class FalProvider implements AIProvider, VideoGenerator {
     if (typeof request.generateAudio === "boolean") input.generate_audio = request.generateAudio;
     if (typeof request.providerOptions?.endUserId === "string") input.end_user_id = request.providerOptions.endUserId;
     if (!hasReferences && request.lastFrame) {
-      input.end_image_url = await this.falCall(() => toFalUrl(client, request.lastFrame!));
+      input.end_image_url = await queue.publicUrl(request.lastFrame);
     }
 
-    const response = await providerRequest(this.id, `https://queue.fal.run/${endpoint}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Key ${this.apiKey}` },
-      body: JSON.stringify(input),
-    }, { parseError: (body) => ({ ...parseErrorBody(body), code: falErrorType(body) }) });
-    const queued = (await response.json()) as { request_id?: string };
-    if (!queued.request_id) {
-      throw new ProviderError({ kind: "unconfirmed", provider: this.id, message: "fal accepted the request without a request ID, so it may be running and billed." });
-    }
     return {
       provider: this.id,
-      id: queued.request_id,
+      id: await queue.submit(endpoint, input),
       model: variant,
       submittedAt: new Date().toISOString(),
       meta: { endpoint },
@@ -254,42 +222,23 @@ export class FalProvider implements AIProvider, VideoGenerator {
   }
 
   async getVideoJob(job: VideoJob): Promise<VideoJobState> {
-    const client = this.requireClient();
-    const endpoint = this.endpointOf(job);
-    const status = await this.falCall(() => client.queue.status(endpoint, { requestId: job.id, logs: false }));
-    if (status.status === "IN_QUEUE") return { status: "queued" };
-    if (status.status === "IN_PROGRESS") return { status: "processing" };
-
-    // fal: a COMPLETED status can still be a failure; check `error` first.
-    const failure = status as { error?: string; error_type?: string };
-    // A cancelled job also ends COMPLETED, with `error_type: "client_cancelled"` (probe).
-    if (failure.error_type === "client_cancelled") return { status: "cancelled" };
-    if (failure.error) {
-      return { status: "failed", error: classifyProviderError({ provider: this.id, message: failure.error, code: failure.error_type }).toJSON() };
+    const queue = this.requireQueue();
+    const state = await queue.poll(this.endpointOf(job), job.id);
+    if (state.status !== "completed") return state;
+    const url = (state.output as SeedanceOutput | undefined)?.video?.url;
+    if (!url) {
+      return {
+        status: "failed",
+        error: new ProviderError({ kind: "provider", provider: this.id, message: "Seedance finished without a video URL." }).toJSON(),
+      };
     }
-    try {
-      const result = await client.queue.result(endpoint, { requestId: job.id });
-      const url = (result.data as SeedanceOutput | undefined)?.video?.url;
-      if (!url) {
-        return {
-          status: "failed",
-          error: new ProviderError({ kind: "provider", provider: this.id, message: "Seedance finished without a video URL." }).toJSON(),
-        };
-      }
-      return { status: "completed", progress: 100, videoUrl: url };
-    } catch (error) {
-      // A rejected job (e.g. the 422 likeness filter) surfaces when its
-      // result is read: the job failed, the read did not.
-      const classified = this.toProviderError(error);
-      if (classified.retryable) throw classified;
-      return { status: "failed", error: classified.toJSON() };
-    }
+    return { status: "completed", progress: 100, videoUrl: url };
   }
 
   /** fal's cancel is best effort: an in-progress job may still finish. */
   async cancelVideoJob(job: VideoJob): Promise<void> {
-    const client = this.requireClient();
-    await this.falCall(() => client.queue.cancel(this.endpointOf(job), { requestId: job.id }));
+    const queue = this.requireQueue();
+    await queue.cancel(this.endpointOf(job), job.id);
   }
 
   async downloadVideo(job: VideoJob, state: VideoJobState): Promise<Uint8Array> {
@@ -305,11 +254,11 @@ export class FalProvider implements AIProvider, VideoGenerator {
 
   // ── Helpers ───────────────────────────────────────────────────────────
 
-  private requireClient(): FalClient {
-    if (!this.client) {
+  private requireQueue(): FalQueue {
+    if (!this.queue) {
       throw new ProviderError({ kind: "auth", provider: this.id, message: "fal.ai API key not configured. Set FAL_API_KEY in .env." });
     }
-    return this.client;
+    return this.queue;
   }
 
   /**
@@ -324,102 +273,6 @@ export class FalProvider implements AIProvider, VideoGenerator {
     }
     return endpoint;
   }
-
-  /** Run an SDK call, turning its errors into classified `ProviderError`s. */
-  private async falCall<T>(call: () => Promise<T>): Promise<T> {
-    try {
-      return await call();
-    } catch (error) {
-      throw this.toProviderError(error);
-    }
-  }
-
-  private toProviderError(error: unknown): ProviderError {
-    if (isProviderError(error)) return error;
-    if (error instanceof ApiError) {
-      return classifyProviderError({
-        provider: this.id,
-        status: error.status,
-        code: falErrorTypeOf(error.body),
-        message: formatFalError(error),
-      });
-    }
-    return new ProviderError({
-      kind: "network",
-      provider: this.id,
-      message: error instanceof Error ? error.message : String(error),
-    });
-  }
-}
-
-/** fal's documented error `type` (e.g. `content_policy_violation`), the field to branch on. */
-function falErrorTypeOf(body: unknown): string | undefined {
-  const detail = (body as { detail?: Array<{ type?: string }> | string } | null | undefined)?.detail;
-  return Array.isArray(detail) ? detail.find((d) => typeof d.type === "string")?.type : undefined;
-}
-
-/** The same field, from the raw text of an error response. */
-function falErrorType(body: string): string | undefined {
-  try {
-    return falErrorTypeOf(JSON.parse(body));
-  } catch {
-    return undefined;
-  }
-}
-
-function formatFalError(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
-  const parts = [error.message];
-  const details = falErrorDetails(error);
-  if (details) parts.push(details);
-  return parts.join(" - ");
-}
-
-function falErrorDetails(error: Error): string | undefined {
-  const withBody = error as Error & {
-    status?: number;
-    requestId?: string;
-    body?: unknown;
-    fieldErrors?: Array<{ loc?: unknown[]; msg?: string; type?: string }>;
-  };
-  const items: string[] = [];
-  if (typeof withBody.status === "number") items.push(`HTTP ${withBody.status}`);
-  if (withBody.requestId) items.push(`request ${withBody.requestId}`);
-  if (Array.isArray(withBody.fieldErrors) && withBody.fieldErrors.length > 0) {
-    items.push(
-      withBody.fieldErrors
-        .map((fieldError) => {
-          const path = Array.isArray(fieldError.loc) ? fieldError.loc.join(".") : "body";
-          return `${path}: ${fieldError.msg ?? fieldError.type ?? "invalid"}`;
-        })
-        .join("; ")
-    );
-  } else if (withBody.body !== undefined) {
-    items.push(safeJson(withBody.body));
-  }
-  return items.filter(Boolean).join(" - ") || undefined;
-}
-
-function safeJson(value: unknown): string {
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
-}
-
-/**
- * fal takes HTTPS URLs; a data URI (a local file the caller read in) is
- * uploaded to fal storage first, as references already were.
- */
-async function toFalUrl(client: FalClient, value: string): Promise<string> {
-  if (value.startsWith("http://") || value.startsWith("https://")) return value;
-  if (value.startsWith("data:")) return uploadDataUri(client, value);
-  throw new ProviderError({
-    kind: "invalid-request",
-    provider: "seedance",
-    message: "Seedance needs an image URL or a data URI.",
-  });
 }
 
 function isFalFileInput(value: string): boolean {
@@ -432,39 +285,15 @@ function isFalFileInput(value: string): boolean {
 
 async function normaliseReferences(
   input: MediaReference[] | undefined,
-  client: FalClient,
+  queue: FalQueue,
 ): Promise<MediaReference[]> {
   if (!input) return [];
   const references: MediaReference[] = [];
   for (const ref of input) {
     if (!isFalFileInput(ref.url)) continue;
-    references.push({
-      ...ref,
-      url: ref.url.startsWith("data:")
-        ? await uploadDataUri(client, ref.url)
-        : ref.url,
-    });
+    references.push({ ...ref, url: await queue.publicUrl(ref.url) });
   }
   return references;
-}
-
-async function uploadDataUri(client: FalClient, dataUri: string): Promise<string> {
-  const blob = dataUriToBlob(dataUri);
-  return client.storage.upload(blob, {
-    lifecycle: { expiresIn: "1h" },
-  });
-}
-
-function dataUriToBlob(dataUri: string): Blob {
-  const match = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUri);
-  if (!match) throw new Error("Invalid data URI reference.");
-  const mimeType = match[1] || "application/octet-stream";
-  const isBase64 = Boolean(match[2]);
-  const payload = match[3] ?? "";
-  const buffer = isBase64
-    ? Buffer.from(payload, "base64")
-    : Buffer.from(decodeURIComponent(payload), "utf-8");
-  return new Blob([new Uint8Array(buffer)], { type: mimeType });
 }
 
 function groupReferences(references: MediaReference[]): {

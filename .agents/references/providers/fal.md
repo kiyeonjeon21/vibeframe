@@ -1,7 +1,7 @@
 ---
 provider: fal
 checked: 2026-12-13
-env: [FAL_API_KEY, IMGBB_API_KEY]   # IMGBB only for uploading local i2v images
+env: [FAL_API_KEY, FAL_KEY]
 models_endpoint: none
 models_in_use:
   - seedance-2.0                # our variant name, default video provider
@@ -26,7 +26,7 @@ models_recommended: []
 # fal.ai
 
 VibeFrame uses fal.ai as the gateway to ByteDance Seedance, the default video provider (`-p seedance`) when `FAL_API_KEY` is set.
-We call Seedance 2.0 text-to-video, image-to-video, and reference-to-video through the `@fal-ai/client` SDK.
+We call Seedance 2.0 text-to-video, image-to-video, and reference-to-video through our own queue client (`FalQueue`); only file uploads use the `@fal-ai/client` SDK.
 
 ## Models
 
@@ -49,12 +49,14 @@ Per-second figures below are fal's own 16:9 approximations.
 
 ## API shape
 
-- Auth header is `Authorization: Key <key>` (not `Bearer`); SDKs read `FAL_KEY`, but we pass `FAL_API_KEY` as `credentials` explicitly (docs).
+- Auth header is `Authorization: Key <key>` (not `Bearer`); SDKs read `FAL_KEY`; we read `FAL_API_KEY`, then `FAL_KEY` (docs).
 - Sync: `POST https://fal.run/<endpoint_id>` blocks until the result (docs).
 - Queue (recommended): `POST https://queue.fal.run/<endpoint_id>` returns `request_id`, `status_url`, `response_url`, `cancel_url` (docs).
 - Poll `status_url` (add `?logs=1` for logs): `IN_QUEUE` (with `queue_position`), `IN_PROGRESS`, `COMPLETED` (docs).
 - A `COMPLETED` status can still be a failure; check `error` and `error_type` before fetching `response_url` (docs).
 - Cancel: `PUT .../requests/{id}/cancel` returns 202 `CANCELLATION_REQUESTED` or 400 `ALREADY_COMPLETED`; in-progress jobs may still finish (docs).
+- fal retries a queued request itself after a 503, 504 or connection error, up to 10 attempts under the same request ID; `X-Fal-No-Retry: 1` turns that off (docs, 2026-12-28).
+  The docs do not say whether a failed attempt is billed; we send no such header (unverified).
 - `X-Fal-Request-Timeout` sets an absolute server-side deadline (docs).
 - The JS SDK wraps this as `fal.queue.submit/status/result/cancel`, or `fal.subscribe` which submits and polls (docs).
   We use the queue calls, so a job keeps its request ID from submission; a rejected job (the likeness 422) surfaces when its result is read (probe, 2026-10-04).
@@ -82,38 +84,20 @@ Per-second figures below are fal's own 16:9 approximations.
 - Reference video inputs multiply the price by 0.6 but you also pay for the input video seconds (docs).
 - Seedance 2.5 i2v page says resolution is 480p or 720p, while t2v / r2v schemas and the pricing blurb include 1080p (docs, conflicting).
 - `aspect_ratio: auto` makes cost unpredictable because frame area drives tokens (docs).
-- `fal.subscribe` blocks; if the process dies mid-run the paid request keeps going and we never learn its `request_id`.
 
 ## In our code
 
-- `packages/ai-providers/src/fal/FalProvider.ts:24-44` - variant names and the six Seedance 2.0 endpoint IDs.
-- `packages/ai-providers/src/fal/FalProvider.ts:46-52` - resolution and aspect allowlists (no `4k`).
-- `packages/ai-providers/src/fal/FalProvider.ts:54-90` - `estimateSeedanceVideoCostUsd` token-based estimate.
-- `packages/ai-providers/src/fal/FalProvider.ts:179-197` - request body; sends `negative_prompt` and `seed` (193-194), numeric `duration`.
-- `packages/ai-providers/src/fal/FalProvider.ts:200` - `client.subscribe` (blocking).
-- `packages/ai-providers/src/fal/FalProvider.ts:226-257` - error formatting from `status`, `requestId`, `fieldErrors`, `body`.
-- `packages/ai-providers/src/fal/FalProvider.ts:273-277` - single `referenceImage` must be http(s); data URIs dropped.
-- `packages/ai-providers/src/fal/FalProvider.ts:287-310` - references: data URIs uploaded via `client.storage.upload` with 1h lifecycle.
-- `packages/ai-providers/src/fal/FalProvider.ts:347-362` - resolution (`4k` to `1080p`) and duration clamps (4-15).
-- `packages/ai-providers/src/fal/index.ts:13` - registry `models` list.
-- `packages/cli/src/commands/_shared/video-jobs.ts` - the shared video job path (CLI, build, MCP); local images go through `resolveUploadHost` (ImgBB or S3).
-- `packages/cli/src/commands/generate/video.ts:608-697` - CLI Seedance path; upload host for start and end images (622-668).
-- `packages/cli/src/commands/generate/video.ts:259` and `:782` - dry-run cost via `estimateSeedanceVideoCostUsd`.
-- `packages/cli/src/commands/_shared/build-plan.ts:464` - build plan cost estimate.
-- `packages/cli/src/commands/_shared/scene-build.ts:2209-2216` - per-beat `provider:` cue to dodge the likeness filter.
-- `packages/cli/src/commands/_shared/scene-build.ts:2312-2333` - build clips request `generateAudio: false`.
-- `packages/cli/src/commands/_shared/scene-build.ts:2334-2360` - automatic Runway fallback on a likeness 422.
-- `packages/cli/src/commands/_shared/scene-build.ts:2938-2945` - `isLikenessRejection` regex on the message text.
+- `packages/ai-providers/src/fal/queue.ts` - `FalQueue`: submit, poll, cancel, uploads and errors, for every fal model.
+- `packages/ai-providers/src/fal/FalProvider.ts` - Seedance: endpoints, input fields, limits, output, and `estimateSeedanceVideoCostUsd`.
+- `packages/ai-providers/src/fal/index.ts` - the registry entry (`seedance`).
+- `packages/cli/src/commands/_shared/video-jobs.ts` - the video job path shared by the CLI, builds and MCP.
+- `packages/cli/src/testing/fake-provider-network.ts` - the fake queue and storage the tests use.
 
 ## Recommended changes
 
 1. Make `isLikenessRejection` also match `type: content_policy_violation` with `loc` on an image field, and keep the text match as a fallback, after capturing one real 422 body.
-2. Replace the ImgBB/S3 upload for Seedance start and end frames with `client.storage.upload` (already used for references), removing the `IMGBB_API_KEY` dependency for fal.
-3. Stop sending `negative_prompt` and `seed` to Seedance 2.0, or probe once that they are ignored rather than rejected.
-4. Switch from `subscribe` to `queue.submit` and persist `request_id` before polling, so `--no-wait` and crashes do not orphan paid jobs.
-5. Send `duration` as the documented string enum.
-6. Add Seedance 2.5 as an opt-in variant (30s, draft-then-complete) and `mini` as a budget tier; extend the cost estimator with their token rates.
-7. Allow `4k` on 2.0 instead of silently downgrading to 1080p.
+2. Stop sending `negative_prompt` and `seed` to Seedance 2.0, or probe once that they are ignored rather than rejected.
+3. Allow `4k` on 2.0 instead of silently downgrading to 1080p.
 
 ## Sources
 

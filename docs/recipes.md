@@ -49,7 +49,7 @@ Requires:
 
 - `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `XAI_API_KEY`, or another supported image provider key
 - `FAL_API_KEY` for Seedance via fal.ai
-- `IMGBB_API_KEY` when the selected video provider needs an HTTPS image URL
+- `IMGBB_API_KEY` (or an S3 bucket) when you use Kling, which needs an HTTPS image URL
 
 ```bash
 vibe generate image \

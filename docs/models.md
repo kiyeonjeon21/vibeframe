@@ -136,7 +136,7 @@ Prices are list prices. Commands report `costUsd` as metered usage (tokens, char
 | Anthropic | `ANTHROPIC_API_KEY` | Claude text: storyboard drafts and revisions, motion, translation |
 | Google | `GOOGLE_API_KEY` | Gemini text, Nano Banana images, Omni video, Gemini TTS |
 | xAI | `XAI_API_KEY` | Grok video and images |
-| fal.ai | `FAL_API_KEY` | Seedance video |
+| fal.ai | `FAL_API_KEY` (or `FAL_KEY`) | Seedance video |
 | Runway | `RUNWAY_API_SECRET` | Runway video |
 | Kling | `KLING_API_KEY` | Kling video; 4.0 and 3.0 Turbo need a single API key, legacy `ACCESS:SECRET` pairs run v3 and v2.x only |
 | ElevenLabs | `ELEVENLABS_API_KEY` | TTS, music, sound effects, voice clone, Scribe transcription |
@@ -162,9 +162,9 @@ What the catalog cannot say: how each provider takes its inputs and where it ref
 
 | Provider | Image input | Notes |
 |---|---|---|
-| Seedance (fal.ai) | URL only; local files are uploaded through ImgBB | Refuses image-to-video inputs that show a recognizable face (below). |
+| Seedance (fal.ai) | URL; local files are uploaded to fal storage for an hour | Refuses image-to-video inputs that show a recognizable face (below). |
 | Grok | URL or data URI | $0.01 per input image on top of the clip. Takes continue with `vibe take extend` and `vibe take edit` (through the classic model). |
-| Kling | URL only; local files are uploaded through ImgBB | `--end-image` sets a last frame on 4.0 only; 4.0 and 3.0 Turbo follow the first frame's aspect ratio. |
+| Kling | URL only; local files are uploaded through ImgBB or your S3 bucket | `--end-image` sets a last frame on 4.0 only; 4.0 and 3.0 Turbo follow the first frame's aspect ratio. |
 | Runway | URL or data URI | Gen-4 Turbo is image-to-video only. |
 | Gemini Omni | Inline base64 (first frame; `--last-frame` adds an end frame) | Interactions API (`POST /v1beta/interactions`), 16:9 or 9:16, 360p or 720p (1080p and 4K are upscaled). VibeFrame sends no duration, so clips are 10 s. Edits and extensions are follow-up turns (`previous_interaction_id`), through `vibe take edit` and `vibe take extend`. SynthID watermark. |
 

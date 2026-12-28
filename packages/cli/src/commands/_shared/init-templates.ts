@@ -387,7 +387,7 @@ XAI_API_KEY=                          # Grok image+video
 # ── Media providers ─────────────────────────────────────────────────────
 ELEVENLABS_API_KEY=                   # paid TTS / SFX / music (Kokoro is the free fallback)
 FAL_API_KEY=                          # Seedance 2.0 - default video provider since v0.57
-IMGBB_API_KEY=                        # image hosting for Seedance/Kling image-to-video
+IMGBB_API_KEY=                        # image hosting for Kling image-to-video
 RUNWAY_API_SECRET=                    # Runway Gen-4.5 video
 KLING_API_KEY=                        # Kling video
 REPLICATE_API_TOKEN=                  # MusicGen, real-esrgan, etc.

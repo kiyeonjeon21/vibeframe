@@ -138,7 +138,7 @@ describe("provider registry — derived shapes match v0.67 hardcoded arrays", ()
       KLING_API_KEY: ["generate video -p kling"],
       RUNWAY_API_SECRET: ["generate video -p runway"],
       REPLICATE_API_TOKEN: ["generate music -p replicate"],
-      IMGBB_API_KEY: ["generate video -p kling/seedance (image-to-video upload host)"],
+      IMGBB_API_KEY: ["generate video -p kling (image-to-video upload host)"],
     };
 
     for (const [envVar, expected] of Object.entries(original)) {

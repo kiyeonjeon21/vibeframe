@@ -305,10 +305,10 @@ API keys are read from the host's environment (`~/.zshrc`, MCP config `env` bloc
 | `GOOGLE_API_KEY`                                             | Gemini (analyze, review, silence-cut, narrate, TTS narration)  |
 | `ELEVENLABS_API_KEY`                                         | TTS, voice-clone, dubbing, SFX                                 |
 | `XAI_API_KEY`                                                | Grok video and image                                           |
-| `FAL_API_KEY`                                                | Seedance image-to-video                                        |
+| `FAL_API_KEY`                                                | Seedance video                                                 |
 | `RUNWAY_API_SECRET`                                          | Runway video                                                   |
 | `KLING_API_KEY`                                              | Kling video                                                    |
-| `IMGBB_API_KEY`                                              | Default temporary image host for Seedance/Kling image-to-video |
+| `IMGBB_API_KEY`                                              | Default temporary image host for Kling image-to-video          |
 | `VIBE_UPLOAD_PROVIDER`                                       | `imgbb` (default) or `s3` for temporary image uploads          |
 | `VIBE_UPLOAD_S3_BUCKET`                                      | S3 bucket when `VIBE_UPLOAD_PROVIDER=s3`                       |
 | `VIBE_UPLOAD_S3_PREFIX`                                      | Optional S3 key prefix for temporary image uploads             |

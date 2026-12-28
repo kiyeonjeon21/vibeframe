@@ -69,6 +69,8 @@ defineApiKey({
 defineApiKey({
   configKey: "fal",
   envVar: "FAL_API_KEY",
+  // The name fal's own SDKs and docs use.
+  envAliases: ["FAL_KEY"],
   label: "fal.ai",
   showInSetup: true,
   setupDescription: "Seedance 2.0 video gen ($$, default since v0.57)",
@@ -130,9 +132,9 @@ defineApiKey({
   envVar: "IMGBB_API_KEY",
   label: "ImgBB",
   showInSetup: true,
-  setupDescription: "image hosting for Seedance/Kling image-to-video uploads",
+  setupDescription: "image hosting for Kling image-to-video uploads",
   envExampleComment:
-    "ImgBB API Key (image hosting — used by Kling and Seedance for image-to-video uploads)",
+    "ImgBB API Key (image hosting for Kling image-to-video uploads)",
   envExampleUrl: "https://api.imgbb.com/",
   // ImgBB issues 32-character lowercase hex keys. Soft-warn if a pasted
   // key doesn't match — covers the common "I copied my Kling key by
@@ -140,5 +142,5 @@ defineApiKey({
   keyFormat: { prefix: /^[a-f0-9]{32}$/, example: "32-char hex" },
   // ImgBB has no provider class (envvar-only); doctor still shows what it
   // unlocks at the apiKey level.
-  commandsUnlocked: ["generate video -p kling/seedance (image-to-video upload host)"],
+  commandsUnlocked: ["generate video -p kling (image-to-video upload host)"],
 });
