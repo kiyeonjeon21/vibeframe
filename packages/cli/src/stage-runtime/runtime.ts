@@ -18,6 +18,7 @@ import { DEFAULT_SAMPLES, framePasses } from "../commands/_shared/stage/samples.
 import type { Stage } from "../commands/_shared/stage/stage.js";
 import { cameraAt, clipTimeAt, moveAt, type Vec3 } from "../commands/_shared/stage/timeline.js";
 import { createFilm, throughLens } from "./film.js";
+import { createGround, wetGround } from "./ground.js";
 import { createSky, underSky } from "./sky.js";
 
 const DEFAULT_LIGHTS: NonNullable<Stage["lights"]> = [{ type: "directional", position: [4, 6, 4], intensity: 3, shadow: true }];
@@ -113,6 +114,20 @@ export async function createStage(canvas: HTMLCanvasElement, stage: Stage): Prom
       scene.add(point);
       continue;
     }
+    if (light.type === "spot") {
+      const spot = new THREE.SpotLight(color, light.intensity ?? 60, 0, THREE.MathUtils.degToRad((light.angle ?? 40) / 2), light.softness ?? 0.5);
+      spot.position.set(...light.position);
+      spot.target.position.set(...light.target);
+      scene.add(spot, spot.target);
+      if (light.shadow) {
+        spot.castShadow = true;
+        spot.shadow.mapSize.set(2048, 2048);
+        spot.shadow.camera.near = 0.1;
+        spot.shadow.camera.far = spot.position.distanceTo(around.center) + around.radius;
+        spot.shadow.normalBias = 0.02;
+      }
+      continue;
+    }
     const sun = new THREE.DirectionalLight(color, light.intensity ?? 3);
     // A directional light has a direction, not a place: put it far enough out for its shadow to cover every model.
     const direction = new THREE.Vector3(...light.position).normalize();
@@ -123,13 +138,8 @@ export async function createStage(canvas: HTMLCanvasElement, stage: Stage): Prom
     if (light.shadow) castShadow(sun, around.radius * 1.5, around.radius);
   }
 
-  if (stage.ground) {
-    const material = new THREE.MeshStandardMaterial({ color: stage.ground.color ?? "#2b3038", roughness: 0.9 });
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(stage.ground.radius ?? 50, 128), material);
-    ground.rotation.x = -Math.PI / 2;
-    ground.receiveShadow = true;
-    scene.add(ground);
-  }
+  const ground = stage.ground ? await createGround(stage.ground, renderer) : null;
+  if (ground) scene.add(ground);
 
   const camera = new THREE.PerspectiveCamera(35, canvas.width / canvas.height, 0.05, 1000);
   /** Put everything where it is at `t`; returns how far away the camera's target is. */
@@ -165,6 +175,7 @@ export async function createStage(canvas: HTMLCanvasElement, stage: Stage): Prom
     });
     castShadow(skyLamp, 1, 1);
   }
+  const mirror = ground && stage.ground?.wetness ? wetGround(ground, stage.ground.wetness, canvas.width, canvas.height) : null;
   const toward = new THREE.Vector3();
   const middle = new THREE.Vector3();
   const side = new THREE.Vector3();
@@ -176,7 +187,7 @@ export async function createStage(canvas: HTMLCanvasElement, stage: Stage): Prom
     if (t === drawn) return;
     drawn = t;
     film.begin();
-    for (const pass of passes) {
+    for (const [index, pass] of passes.entries()) {
       const away = pose(Math.max(0, t + pass.shutter * (look.shutter ?? 0)));
       // Shadows are sharpest where the camera looks: the nearer its target, the smaller the place they cover.
       const reach = Math.min(around.radius * 1.5, Math.max(away * 4, around.radius * 0.1));
@@ -197,7 +208,11 @@ export async function createStage(canvas: HTMLCanvasElement, stage: Stage): Prom
       }
       const aperture = (look.focus?.aperture ?? 0) / 2;
       throughLens(camera, pass.pixel, [pass.lens[0] * aperture, pass.lens[1] * aperture], look.focus?.distance ?? away, canvas.width, canvas.height);
+      mirror?.(renderer, scene, camera, index);
+      // The mirror image has just drawn this pass's shadows.
+      renderer.shadowMap.autoUpdate = !mirror;
       film.expose(() => renderer.render(scene, camera), passes.length);
+      renderer.shadowMap.autoUpdate = true;
     }
     film.develop(t);
   };

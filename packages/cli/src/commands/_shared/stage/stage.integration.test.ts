@@ -99,4 +99,35 @@ describe.skipIf(!canRender)("scene add --stage (Chrome + FFmpeg)", () => {
     };
     expect(soft(960, 1920)).toBeGreaterThan(soft(0, 900) + 40);
   }, 360_000);
+
+  it("mirrors a spotlit model in a wet floor", async () => {
+    const stage = {
+      version: "0",
+      duration: 1,
+      background: "#000000",
+      ground: { color: "#000000", wetness: 1 },
+      models: [{ src: "tetra.glb", position: [0, 0.3, 0] }],
+      camera: [{ time: 0, position: [0, 0.8, 8], target: [0, 0.3, 0] }],
+      lights: [{ type: "spot", position: [0, 3, 6], target: [0, 0.5, 0], angle: 30, intensity: 400, shadow: true }],
+      look: { samples: 4 },
+    };
+    writeFileSync(join(dir, "wet.stage.json"), JSON.stringify(stage));
+    const project = join(dir, "wet");
+    await scaffoldSceneProject({ dir: project, name: "wet", aspect: "16:9", duration: 1 });
+    expect(await executeSceneAdd({ preset: "simple", projectDir: project, skipAudio: true, skipImage: true, name: "shot", stage: join(dir, "wet.stage.json") })).toMatchObject({ success: true });
+    const render = await executeSceneRender({ projectDir: project, output: "out.mp4", quality: "draft", fps: 24 });
+    expect(render.success, render.error).toBe(true);
+
+    const gray = grayFrame(join(project, "out.mp4"), 0.5);
+    /** The brightest pixel of a band of rows, within some columns. */
+    const brightest = (top: number, bottom: number, from: number, to: number) => {
+      let most = 0;
+      for (let y = top; y < bottom; y++) for (let x = from; x < to; x++) most = Math.max(most, gray[y * 1920 + x]);
+      return most;
+    };
+    // The camera looks at the model's foot, so the model is above the middle row and its image below it.
+    expect(brightest(200, 520, 800, 1300)).toBeGreaterThan(100);
+    expect(brightest(660, 900, 800, 1300)).toBeGreaterThan(40);
+    expect(brightest(660, 900, 100, 400)).toBeLessThan(25);
+  }, 360_000);
 });
