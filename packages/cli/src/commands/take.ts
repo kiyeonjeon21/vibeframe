@@ -24,7 +24,7 @@ import { executeTakeContinue, type TakeContinueResult } from "../takes/continue.
 import type { VideoContinuation } from "@vibeframe/ai-providers";
 import { TAKE_SLOTS, type TakeKind, type TakeSlot } from "../takes/take.js";
 
-const KINDS: readonly TakeKind[] = ["video", "image", "audio"];
+const KINDS: readonly TakeKind[] = ["video", "image", "audio", "model"];
 
 function scopeOf(options: { project?: string; global?: boolean }): TakeScope {
   return { cwd: process.cwd(), projectDir: options.project, global: options.global === true };
@@ -163,7 +163,7 @@ takeCommand
       console.log(`  ${take.kind} ${take.operation} · ${take.provider}${take.model ? `/${take.model}` : ""} · ${take.status}`);
       console.log(`  cost ${usd(take.cost.usd)} (${take.cost.basis})`);
       if (take.parent) console.log(`  parent ${take.parent}`);
-      console.log(`  prompt ${take.prompt}`);
+      if (take.prompt) console.log(`  prompt ${take.prompt}`);
       for (const output of take.outputs) console.log(`  output ${output.path}`);
       for (const input of take.inputs) console.log(`  input (${input.role}) ${input.path}`);
       console.log(chalk.dim(`  ${take.origin.via}: ${take.origin.command} · ${take.createdAt}`));

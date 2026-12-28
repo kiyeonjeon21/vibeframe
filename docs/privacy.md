@@ -48,7 +48,7 @@ When you explicitly run a generation or AI-assisted operation, the relevant
 content (e.g. narration text, image prompts, media to transcribe or review)
 is sent to the provider you configured for that operation. VibeFrame supports,
 depending on the keys you supply: Anthropic, OpenAI, Google (Gemini),
-ElevenLabs, Replicate, fal (Seedance), Runway, Kling, and xAI. Each provider
+ElevenLabs, Replicate, fal (Seedance, 3D models), Runway, Kling, and xAI. Each provider
 processes that data under its own privacy policy:
 
 - Anthropic: <https://www.anthropic.com/legal/privacy>
@@ -56,10 +56,11 @@ processes that data under its own privacy policy:
 - Google: <https://policies.google.com/privacy>
 - ElevenLabs: <https://elevenlabs.io/privacy>
 
-Seedance on fal and Kling accept images only by URL. When you give them a local
+Seedance and the 3D models on fal, and Kling, accept images only by URL. When you give them a local
 image, VibeFrame uploads it and passes on the link, which anyone who has it can
-open. For Seedance the upload goes to fal's own storage and is set to expire
-after an hour. For Kling it goes to the upload host you configured (ImgBB with
+open. For fal the upload goes to fal's own storage and is set to expire
+after an hour. The model fal makes is at a link too, which anyone who has it can
+open; VibeFrame downloads it and cannot make fal delete it. For Kling it goes to the upload host you configured (ImgBB with
 `IMGBB_API_KEY`, or your own S3 bucket).
 
 Operations that do not name a provider (ffmpeg-based edits, media detection,

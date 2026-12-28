@@ -203,13 +203,14 @@ Tool names are MCP-side. Your host typically prefixes them (e.g. Claude shows th
 | `scene_compose_prompts` | Emit the per-beat compose plan without making an LLM call                       |
 | `scene_submit`          | Submit host-authored scene HTML for one beat                                    |
 
-### Generation (9)
+### Generation (10)
 
 | Tool                                | Description                                  | Providers                                             |
 | ----------------------------------- | -------------------------------------------- | ----------------------------------------------------- |
 | `generate_image`                    | Text-to-image                                | Gemini, OpenAI, Grok                                  |
 | `generate_video`                    | Text/image-to-video (long-running)           | Seedance via fal.ai, Grok, Kling, Runway, Gemini Omni |
 | `generate_video_cancel` / `_extend` | Manage long-running video jobs               | (provider-specific)                                   |
+| `generate_model`                    | 3D model (GLB) from an image (long-running)  | TRELLIS, Tripo, Meshy via fal.ai                      |
 | `generate_motion`                   | Generate standalone designed motion graphics | Claude or Gemini + Remotion                           |
 | `generate_narration`                | Text-to-speech                               | ElevenLabs, Gemini, OpenAI, Kokoro (local)            |
 | `generate_music`                    | AI background music                          | ElevenLabs, Replicate MusicGen                        |

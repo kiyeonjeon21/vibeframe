@@ -65,6 +65,7 @@ import { VIDEO_PROVIDER_ENV, VIDEO_PROVIDER_LABELS } from "../commands/_shared/v
 import { ffmpegToolsAvailable } from "../commands/_shared/ffmpeg-gate.js";
 import { editOptionProblem, executeEditModel, type EditModelOptions, type ModelOrigin } from "../commands/_shared/model3d/edit.js";
 import { executeInspectModel } from "../commands/_shared/model3d/inspect.js";
+import { MODEL3D_PROVIDER_ENV, MODEL3D_PROVIDER_LABELS } from "../commands/_shared/model3d/jobs.js";
 import { putArtifact } from "../jobs/artifact-store.js";
 import { artifactTempDir } from "../jobs/paths.js";
 import {
@@ -114,6 +115,8 @@ import { evenSize, probeMedia, resizeMedia, thumbnailMedia, transcodeMedia } fro
 import { renderMockPng } from "./mock-image.js";
 import { MOCK_VIDEO_DEFAULT_DURATION_SEC, renderMockVideo } from "./mock-video.js";
 import { estimateFor } from "./estimate.js";
+import type { ExternalPlan } from "./external.js";
+import { planModelGenerate, resolveModelTarget, type ModelTarget } from "./model-generate.js";
 import {
   attemptLimit,
   outcomeSpendRefusal,
@@ -138,7 +141,7 @@ import {
   type RoutingReason,
   type RoutingRequest,
 } from "./routing.js";
-import { checkVideoImage, planVideoGenerate, resolveVideoTarget, type TargetRefusalCode, type VideoGeneratePlan, type VideoTarget } from "./video-generate.js";
+import { checkVideoImage, planVideoGenerate, resolveVideoTarget, type TargetRefusalCode, type VideoTarget } from "./video-generate.js";
 
 type Params = Record<string, unknown>;
 
@@ -156,7 +159,7 @@ export interface Outcome {
 }
 
 /** A checked request ready to run, a plan for an async operation's job, or the reason it was refused. */
-type Prepared = { failure: StructuredError } | { run: () => Promise<Outcome> } | { plan: VideoGeneratePlan };
+type Prepared = { failure: StructuredError } | { run: () => Promise<Outcome> } | { plan: ExternalPlan };
 
 /**
  * A configured local image endpoint, as a target carries it: its origin
@@ -204,7 +207,8 @@ type OperationTarget =
     }
   | ImageTarget
   | MockVideoTarget
-  | { kind: "video"; provider: string; model: string; location: Location; mock: false; video: VideoTarget };
+  | { kind: "video"; provider: string; model: string; location: Location; mock: false; video: VideoTarget }
+  | ModelTarget;
 
 /** The policy side of a prepared request: what it is expected to cost, and what the policy decided. */
 interface Assessment {
@@ -230,7 +234,7 @@ interface Assessment {
 export type PreparedOperation =
   | { ok: false; failure: StructuredError }
   | ({ ok: true; mode: "sync"; descriptor: CapabilityDescriptor; params: Params; run: () => Promise<Outcome> } & Assessment)
-  | ({ ok: true; mode: "async"; descriptor: CapabilityDescriptor; params: Params; plan: VideoGeneratePlan } & Assessment);
+  | ({ ok: true; mode: "async"; descriptor: CapabilityDescriptor; params: Params; plan: ExternalPlan } & Assessment);
 
 /** Nothing was billed: local work and the mock provider. The zero is exact, so it is verified. */
 const NO_COST: ReceiptCost = { usd: 0, currency: "USD", basis: "none", verified: true };
@@ -253,7 +257,7 @@ export function checkParameters(operation: string, schema: ParametersSchema, par
     }
     if (value === undefined) continue;
     const typeOk =
-      spec.type === "string" ? typeof value === "string" : spec.type === "integer" ? Number.isInteger(value) : typeof value === "number" && Number.isFinite(value);
+      spec.type === "string" || spec.type === "boolean" ? typeof value === spec.type : spec.type === "integer" ? Number.isInteger(value) : typeof value === "number" && Number.isFinite(value);
     if (!typeOk) return usageError(`Parameter "${name}" of ${operation} must be ${spec.type === "integer" ? "an integer" : `a ${spec.type}`}.`);
     if (typeof value === "string") {
       if (hasControlChars(value)) return usageError(`Parameter "${name}" of ${operation} contains control characters.`);
@@ -832,6 +836,8 @@ function resolveTarget(descriptor: CapabilityDescriptor, params: Params): Target
       return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: true, prepare: prepareTranscode } };
     case "model.edit":
       return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: false, prepare: prepareModelEdit } };
+    case "model.generate":
+      return resolveModelTarget(descriptor, params);
     case "model.inspect":
       return { target: { kind: "local", provider: null, model: null, location: descriptor.location, mock: false, needsFfmpeg: false, prepare: prepareModelInspect } };
   }
@@ -844,6 +850,8 @@ function prepareTarget(descriptor: CapabilityDescriptor, params: Params, ctx: Ex
       return prepareImageGenerate(target, params, ctx);
     case "video":
       return planVideoGenerate(target.video, params, ctx);
+    case "model":
+      return planModelGenerate(target, params, ctx);
     case "mock-video":
       return prepareMockVideo(descriptor, params, ctx);
     case "local":
@@ -1191,6 +1199,13 @@ function keyLookup(cwd: string): (envVar: string) => Promise<boolean> {
   };
 }
 
+/** The key each paid operation's providers need, and what to call them. */
+const PROVIDER_KEYS = {
+  image: { env: IMAGE_PROVIDER_ENV, labels: IMAGE_PROVIDER_LABELS },
+  video: { env: VIDEO_PROVIDER_ENV, labels: VIDEO_PROVIDER_LABELS },
+  model: { env: MODEL3D_PROVIDER_ENV, labels: MODEL3D_PROVIDER_LABELS },
+};
+
 /**
  * What the machine and the workspace lack to run `target`, or null: FFmpeg
  * for the media operations and the mock video provider, an answer from the
@@ -1209,9 +1224,10 @@ async function unavailable(target: OperationTarget, hasKey: (envVar: string) => 
     return { failure: localBackendDown(origin), reason: { code: "backend_unavailable", message: `The local image endpoint at ${origin} is not reachable.` } };
   }
   if (target.mock) return null;
-  const envVar = target.kind === "image" ? IMAGE_PROVIDER_ENV[target.provider] : VIDEO_PROVIDER_ENV[target.provider];
+  const keys = PROVIDER_KEYS[target.kind];
+  const envVar = keys.env[target.provider];
   if (!envVar || (await hasKey(envVar))) return null;
-  const label = (target.kind === "image" ? IMAGE_PROVIDER_LABELS : VIDEO_PROVIDER_LABELS)[target.provider] ?? target.provider;
+  const label = keys.labels[target.provider] ?? target.provider;
   return { failure: new ApiKeyError(envVar, label).toStructured(), reason: { code: "missing_key", message: `${envVar} is not configured for this workspace.` } };
 }
 

@@ -10,9 +10,10 @@
  * operation's media types without a table of its own.
  */
 
-import { IMAGE_GENERATOR_PROVIDERS, LOCAL_IMAGE_PROVIDER, defaultModel, listModels } from "@vibeframe/ai-providers";
+import { IMAGE_GENERATOR_PROVIDERS, LOCAL_IMAGE_PROVIDER, MODEL3D_PROVIDERS, defaultModel, listModels } from "@vibeframe/ai-providers";
 
 import { MODEL_ORIGINS } from "../commands/_shared/model3d/edit.js";
+import { MODEL3D_IMAGE_TYPES } from "../commands/_shared/model3d/jobs.js";
 import {
   CONTRACT_VERSION,
   isOperationId,
@@ -268,6 +269,37 @@ function modelEdit(): CapabilityDescriptor {
   };
 }
 
+function modelGenerate(): CapabilityDescriptor {
+  return {
+    schemaVersion: CONTRACT_VERSION,
+    operation: "model.generate",
+    capabilityVersion: "1",
+    description:
+      "Generate a 3D model (GLB) from one image with a catalog provider. Paid and asynchronous: it runs only as a durable job (vibe job submit), which records a take at submit, polls the provider, and keeps the model in the job's artifact store. A rigged model also has a walking and a running file there.",
+    inputMediaTypes: MODEL3D_IMAGE_TYPES,
+    outputMediaTypes: [GLB_MIME],
+    parameters: params(["image"], {
+      provider: { type: "string", enum: [...MODEL3D_PROVIDERS], description: "3D provider. Default: fal." },
+      model: { type: "string", minLength: 1, description: "Catalog model id or alias. Default: the provider's catalog default, the cheapest." },
+      image: { type: "string", minLength: 1, file: "input", description: "Image of one object or character (PNG, JPEG or WebP)." },
+      output: { type: "string", minLength: 1, file: "output", description: "Path the model is also copied to (.glb); must not exist yet." },
+      rig: { type: "boolean", description: "Add a humanoid skeleton with walking and running clips. Only for a model that prices it (Meshy)." },
+    }),
+    providers: MODEL3D_PROVIDERS.map((id): ProviderDescriptor => ({
+      id,
+      mock: false,
+      location: "remote",
+      cost: "paid",
+      models: listModels({ provider: id, kind: "model" }).map((m) => ({ id: m.id, label: m.label, aliases: [...(m.aliases ?? [])], status: m.status })),
+      defaultModel: defaultModel(id, "model").id,
+      parameters: ["provider", "model", "image", "output", "rig"],
+    })),
+    executionMode: "async",
+    cost: { kind: "paid", basis: "Catalog list price of the model per generation, with its options, recorded on the take at submit.", unit: "model" },
+    location: "remote",
+  };
+}
+
 function modelInspect(): CapabilityDescriptor {
   return {
     schemaVersion: CONTRACT_VERSION,
@@ -331,6 +363,7 @@ const BUILDERS: Record<OperationId, () => CapabilityDescriptor> = {
   "media.inspect": mediaInspect,
   "media.transcode": mediaTranscode,
   "model.edit": modelEdit,
+  "model.generate": modelGenerate,
   "model.inspect": modelInspect,
   "video.generate": videoGenerate,
 };

@@ -13,6 +13,7 @@
 import type { ProviderErrorKind, VideoJob, VideoJobState } from "@vibeframe/ai-providers";
 
 import type { Artifact, OperationId } from "./contract.js";
+import { openModelJobs } from "./model-generate.js";
 import { openVideoJobs } from "./video-generate.js";
 
 /** A provider's job as plain JSON: enough to poll, cancel, or download from another process. */
@@ -53,6 +54,10 @@ export interface ExternalPlan {
   provider: string;
   /** Catalog id of the model the job runs on. */
   model: string;
+  /** Absolute path the finished main file is also copied to, when the request named one. */
+  output?: string;
+  /** The MIME type the output's extension promises. */
+  outputMimeType?: string;
   /** The files the request reads, hashed when it was prepared; the job's receipt lists them. */
   inputs: Artifact[];
   /**
@@ -71,6 +76,8 @@ export async function openExternalJobs(operation: string, provider: string, cwd:
   switch (operation as OperationId) {
     case "video.generate":
       return openVideoJobs(provider, cwd);
+    case "model.generate":
+      return openModelJobs(provider, cwd);
     default:
       throw new Error(`${operation} is not an async operation.`);
   }

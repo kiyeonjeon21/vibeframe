@@ -26,6 +26,7 @@ const KINDS: Array<{ kind: Spec["kind"]; title: string }> = [
   { kind: "llm", title: "LLMs" },
   { kind: "image", title: "Image" },
   { kind: "video", title: "Video" },
+  { kind: "model", title: "3D models" },
   { kind: "speech", title: "Speech" },
   { kind: "music", title: "Music" },
   { kind: "sound-effect", title: "Sound effects" },
@@ -46,6 +47,7 @@ function price(m: Spec): string {
     outputUsd === undefined ? `$${usd} / ${p.per}` : `$${usd} in / $${outputUsd} out per 1M tokens`;
   const notes: string[] = [];
   if (p.basis) notes.push(p.basis);
+  for (const [option, usd] of Object.entries(p.addOns ?? {})) notes.push(`\`--${option}\` +$${usd}`);
   const otherSizes = Object.entries(p.bySize ?? {}).filter(([, usd]) => usd !== p.usd);
   if (otherSizes.length > 0) notes.push(otherSizes.map(([size, usd]) => `${size} $${usd}`).join(", "));
   if (p.longContext) {
@@ -110,6 +112,10 @@ function choosing(): string[] {
     const flag = option ? `\`--${option.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}\`` : "none";
     const values = option ? models : models.filter((m) => m.default);
     rows.push(`| \`vibe generate video -p ${provider}\` | ${flag} | ${values.map(flagValue).join(", ")} |`);
+  }
+  for (const provider of providers("model")) {
+    const models = MODEL_CATALOG.filter((m) => m.kind === "model" && m.provider === provider && usable(m));
+    rows.push(`| \`vibe generate model\` | \`-m\` | ${models.map(flagValue).join(", ")} |`);
   }
   return ["", "### Choosing a model", "", "| Command | Flag | Values |", "|---|---|---|", ...rows];
 }

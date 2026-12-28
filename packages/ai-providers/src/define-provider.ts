@@ -28,6 +28,7 @@
 export type ProviderKind =
   | "image"
   | "video"
+  | "model"
   | "speech"
   | "llm"
   | "transcription"

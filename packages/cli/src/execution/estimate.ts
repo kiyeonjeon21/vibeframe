@@ -13,6 +13,8 @@
  * through `fromEstimatorUsd`.
  */
 
+import { model3dCostUsd, resolveModel3d } from "@vibeframe/ai-providers";
+
 import { catalogImageCostUsd } from "../commands/_shared/image-cost.js";
 import { expectedVideoCostUsd } from "../commands/_shared/video-jobs.js";
 import type { CostEstimate } from "../policy/accounting.js";
@@ -56,6 +58,8 @@ export async function estimateFor(
       return fromCatalog(catalogImageCostUsd(provider, model, 1, params.resolution as string | undefined, params.size as string | undefined), source);
     case "video.generate":
       return fromCatalog(await expectedVideoCostUsd(provider, videoRequestFor(model, params)), source);
+    case "model.generate":
+      return fromCatalog(model3dCostUsd(resolveModel3d(provider, { model }), { rig: params.rig === true }), source);
     default:
       return { status: "unknown", basis: "none", source };
   }

@@ -24,7 +24,7 @@ const SCOPE = {
 };
 
 const FILTER = {
-  kind: z.enum(["video", "image", "audio"]).optional().describe("Only this kind of take."),
+  kind: z.enum(["video", "image", "audio", "model"]).optional().describe("Only this kind of take."),
   beatId: z.string().optional().describe("Only takes a build made for this storyboard beat."),
   since: z.string().optional().describe("Only takes made on or after this date, e.g. 2026-11-01."),
 };

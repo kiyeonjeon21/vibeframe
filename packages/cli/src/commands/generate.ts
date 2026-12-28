@@ -6,6 +6,7 @@
  * Commands:
  *   generate image          - Generate image (Gemini, OpenAI, Grok, Runway)
  *   generate video          - Generate video (Seedance, Grok, Kling, Runway, Omni)
+ *   generate model          - 3D model (GLB) from an image (fal.ai)
  *   generate sound-effect   - Sound effects (ElevenLabs)
  *   generate music          - Music generation (ElevenLabs default, Replicate MusicGen)
  *   generate motion         - Standalone motion assets (Claude/Gemini + Remotion)
@@ -25,6 +26,7 @@ import { registerMusicCommand } from "./generate/music.js";
 import { registerThumbnailCommand } from "./generate/thumbnail.js";
 import { registerVideoExtendCommand } from "./generate/video-extend.js";
 import { registerImageCommand } from "./generate/image.js";
+import { registerModelCommand } from "./generate/model.js";
 import { registerVideoCommand } from "./generate/video.js";
 import { applyTier, type CostTier } from "./_shared/cost-tier.js";
 
@@ -56,7 +58,7 @@ export type { ExecuteMusicOptions, ExecuteMusicResult } from "./generate/music.j
 
 export const generateCommand = new Command("generate")
   .alias("gen")
-  .description("Generate standalone assets (image, video, narration, music, SFX)")
+  .description("Generate standalone assets (image, video, 3D model, narration, music, SFX)")
   .addHelpText(
     "after",
     `
@@ -67,6 +69,7 @@ Examples:
   $ vibe generate video "city timelapse" -o city.mp4 -p seedance  # Seedance via fal.ai
   $ vibe generate video "city timelapse" -o city.mp4 -p kling     # Kling
   $ vibe generate video "epic scene" -i frame.png -o out.mp4 -p runway  # Image-to-video
+  $ vibe generate model robot.png -o robot.glb                    # 3D model from an image
   $ vibe generate narration "Hello world" -o narration.mp3
   $ vibe generate music "upbeat jazz" -o jazz.mp3 -d 30
   $ vibe generate motion "animated product logo reveal" --render -o logo-reveal.mp4
@@ -78,7 +81,7 @@ Advanced:
 API Keys (per provider):
   GOOGLE_API_KEY     Image (default), Omni video
   OPENAI_API_KEY     Image (-p openai)
-  FAL_API_KEY        Seedance video (-p seedance, default video)
+  FAL_API_KEY        Seedance video (-p seedance, default video), 3D models
   XAI_API_KEY        Grok image/video
   KLING_API_KEY      Kling video (-p kling)
   RUNWAY_API_SECRET  Runway video (-p runway)
@@ -104,6 +107,9 @@ tierLast(generateCommand, "high");
 
 registerVideoCommand(generateCommand);
 tierLast(generateCommand, "very-high");
+
+registerModelCommand(generateCommand);
+tierLast(generateCommand, "high");
 
 // ============================================================================
 // 3. Narration → commands/generate/speech.ts (v0.69 Phase 2)

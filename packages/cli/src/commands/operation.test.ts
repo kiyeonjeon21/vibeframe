@@ -64,8 +64,8 @@ describe("vibe capability list", () => {
     };
     expect(envelope.command).toBe("capability list");
     expect(envelope.data.contractVersion).toBe("1");
-    expect(envelope.data.capabilities.map((c) => c.operation)).toEqual(["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.edit", "model.inspect", "video.generate"]);
-    expect(envelope.data.capabilities.map((c) => c.executionMode)).toEqual(["sync", "sync", "sync", "sync", "sync", "sync", "sync", "async"]);
+    expect(envelope.data.capabilities.map((c) => c.operation)).toEqual(["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.edit", "model.generate", "model.inspect", "video.generate"]);
+    expect(envelope.data.capabilities.map((c) => c.executionMode)).toEqual(["sync", "sync", "sync", "sync", "sync", "sync", "async", "sync", "async"]);
   });
 
   it("filters to one operation", async () => {

@@ -17,7 +17,7 @@ import type { RoutingDecision, RoutingRequest } from "./routing.js";
 
 export const CONTRACT_VERSION = "1";
 
-export const OPERATION_IDS = ["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.edit", "model.inspect", "video.generate"] as const;
+export const OPERATION_IDS = ["image.generate", "media.resize", "media.thumbnail", "media.inspect", "media.transcode", "model.edit", "model.generate", "model.inspect", "video.generate"] as const;
 export type OperationId = (typeof OPERATION_IDS)[number];
 
 export function isOperationId(value: string): value is OperationId {
@@ -26,7 +26,7 @@ export function isOperationId(value: string): value is OperationId {
 
 /** The subset of JSON Schema a parameter is described with. */
 export interface ParameterSchema {
-  type: "string" | "integer" | "number";
+  type: "string" | "integer" | "number" | "boolean";
   description: string;
   enum?: string[];
   pattern?: string;

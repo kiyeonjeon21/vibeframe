@@ -28,6 +28,7 @@ type Reporting =
 const COST_REPORTING: Record<string, { reporting: Reporting; how: string }> = {
   "generate image": { reporting: "estimate", how: "catalog price per image (estimateImageCostUsd); image providers are not metered" },
   "generate video": { reporting: "estimate", how: "Kling: metered seconds at the billed resolution (costUsd left undefined); Seedance token estimate; else the tier bound (realRunCostFields)" },
+  "generate model": { reporting: "estimate", how: "catalog list price per generation, with the rig add-on" },
   "generate video-extend": { reporting: "estimate", how: "tier bound per extension" },
   "take extend": { reporting: "estimate", how: "tier bound per extension, or the provider-reported charge when metered (costUsd left undefined), as generate video-extend" },
   "take edit": { reporting: "estimate", how: "tier bound per edit, or the provider-reported charge when metered (costUsd left undefined)" },

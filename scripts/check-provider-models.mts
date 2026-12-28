@@ -184,6 +184,23 @@ async function xaiRedirect(id: string): Promise<string | undefined> {
   return body.id !== id && !body.aliases?.includes(id) ? body.id : undefined;
 }
 
+/** fal has no list to compare with, but answers for one endpoint without a key. */
+async function checkFalEndpoint(id: string): Promise<void> {
+  const where = `catalog: fal "${id}"`;
+  try {
+    const body = (await getJson(`https://api.fal.ai/v1/models?endpoint_id=${encodeURIComponent(id)}`)) as {
+      models?: Array<{ endpoint_id: string; metadata?: { status?: string; retires_at?: string | null; replacement?: string | null } }>;
+    };
+    const metadata = body.models?.find((m) => m.endpoint_id === id)?.metadata;
+    if (metadata?.status !== "active") errors.push(`${where} is not active on fal (${metadata?.status ?? "not listed"})`);
+    else if (metadata.retires_at) warnings.push(`${where} retires ${metadata.retires_at}${metadata.replacement ? `; use ${metadata.replacement}` : ""}`);
+  } catch (error) {
+    const message = (error as Error).message;
+    if (message.startsWith("404")) errors.push(`${where} is not listed on fal`);
+    else warnings.push(`${where}: could not check (${message})`);
+  }
+}
+
 const files = readdirSync(REF_DIR)
   .filter((name) => name.endsWith(".md") && name !== "README.md")
   .sort();
@@ -260,6 +277,7 @@ if (!offline) {
     omni: "gemini",
     grok: "xai",
   };
+  await Promise.all(MODEL_CATALOG.filter((m) => m.provider === "fal").map((m) => checkFalEndpoint(m.id)));
   const listings = new Map<Endpoint, Set<string> | undefined>();
   for (const model of MODEL_CATALOG) {
     const endpoint = ENDPOINT_FOR[model.provider];

@@ -110,10 +110,6 @@ export interface VideoGeneratePlan extends ExternalPlan {
    * submit; `submit` adds `onSubmitted` to hand over the job handle.
    */
   options: VideoGenerateOptions;
-  /** Absolute path the finished clip is also copied to, when the request named one. */
-  output?: string;
-  /** The MIME type the output's extension promises. */
-  outputMimeType?: string;
 }
 
 type Params = Record<string, unknown>;

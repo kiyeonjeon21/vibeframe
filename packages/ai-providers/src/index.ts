@@ -73,6 +73,7 @@ export {
 } from "./catalog/index.js";
 export * from "./video/index.js";
 export * from "./image/index.js";
+export * from "./model3d/index.js";
 export {
   LOCAL_IMAGE_DEFAULT_MODEL,
   LOCAL_IMAGE_PROVIDER,

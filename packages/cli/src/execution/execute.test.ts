@@ -20,7 +20,7 @@ import { CONTRACT_VERSION, OPERATION_IDS, type ExecutionResult, type Receipt } f
 import { executionModeOf, getCapability, listCapabilities } from "./capabilities.js";
 import { estimateOperation, executeOperation, prepareOperation, validateOperation } from "./execute.js";
 import { crc32, headerDimensions, renderMockPng } from "./index.js";
-import { videoRequestFor } from "./video-generate.js";
+import { videoRequestFor, type VideoGeneratePlan } from "./video-generate.js";
 
 let cwd: string;
 const savedEnv = { ...process.env };
@@ -54,10 +54,10 @@ describe("capability listing", () => {
   it("describes the operations with parameters, cost, mode, and location", () => {
     const list = listCapabilities();
     expect(list.map((c) => c.operation)).toEqual([...OPERATION_IDS]);
-    expect(list).toHaveLength(8);
+    expect(list).toHaveLength(9);
     for (const c of list) {
       expect(c.schemaVersion).toBe(CONTRACT_VERSION);
-      expect(c.executionMode).toBe(c.operation === "video.generate" ? "async" : "sync");
+      expect(c.executionMode).toBe(c.operation === "video.generate" || c.operation === "model.generate" ? "async" : "sync");
       expect(c.parameters).toMatchObject({ type: "object", additionalProperties: false });
       expect(["free", "paid"]).toContain(c.cost.kind);
       expect(["local", "remote"]).toContain(c.location);
@@ -133,7 +133,7 @@ describe("video.generate runs only as a job", () => {
     );
     expect(prepared.ok).toBe(true);
     if (!prepared.ok || prepared.mode !== "async") throw new Error("expected an async plan");
-    const { plan } = prepared;
+    const plan = prepared.plan as VideoGeneratePlan;
     expect(plan.provider).toBe("grok");
     expect(plan.model).toBe(defaultModel("grok", "video").id);
     expect(plan.output).toBe(join(cwd, "out", "clip.mp4"));
@@ -152,7 +152,7 @@ describe("video.generate runs only as a job", () => {
     if (!prepared.ok || prepared.mode !== "async") throw new Error("expected an async plan");
     expect(prepared.plan.model).toBe(other.id);
     // executeVideoGenerate resolves the model from the options the same way.
-    expect(videoModelSpec("grok", prepared.plan.options)?.id).toBe(other.id);
+    expect(videoModelSpec("grok", (prepared.plan as VideoGeneratePlan).options)?.id).toBe(other.id);
   });
 
   it("refuses an unlisted provider or model, a bad output, an existing output, and a missing key", async () => {
@@ -362,6 +362,7 @@ describe("file parameters, media.transcode, and the video image input", () => {
       "media.inspect": { input: "input" },
       "media.transcode": { input: "input", output: "output" },
       "model.edit": { input: "input", output: "output" },
+      "model.generate": { image: "input", output: "output" },
       "model.inspect": { input: "input" },
       "video.generate": { output: "output", image: "input" },
     });
@@ -503,7 +504,7 @@ describe("video.generate with an image on a catalog provider", () => {
   it("plans the job with the checked image's absolute path", async () => {
     const prepared = await prepareOperation({ operation: "video.generate", params: { provider, prompt: "a paper boat", image: "first.png" } }, { cwd, via: "cli" });
     if (!prepared.ok || prepared.mode !== "async") throw new Error("expected an async plan");
-    expect(prepared.plan.options.image).toBe(join(cwd, "first.png"));
+    expect((prepared.plan as VideoGeneratePlan).options.image).toBe(join(cwd, "first.png"));
     const validated = await validateOperation({ operation: "video.generate", params: { provider, prompt: "a paper boat", image: "first.png" } }, { cwd, via: "cli" });
     expect(validated).toMatchObject({ ok: true, validated: { executionMode: "async", provider } });
   });
