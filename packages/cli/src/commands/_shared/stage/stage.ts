@@ -1,7 +1,7 @@
 /**
  * A stage: one 3D shot described as data (`*.stage.json`, experimental). It
  * names GLB files, where they stand and which clip they play, the camera's
- * keys, and the lights. Units and axes are glTF's: meters, +Y up; angles are
+ * keys, the lights, what is around, and how it is filmed. Units and axes are glTF's: meters, +Y up; angles are
  * in degrees.
  *
  * `prepareStage` checks the file and its models and copies them, with the
@@ -9,7 +9,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readFile } from "node:fs/promises";
+import { copyFile, mkdir, open, readFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,11 +18,14 @@ import { z } from "zod";
 import { hashFile } from "../../../takes/take.js";
 import { executorFailure, notFoundError, usageError, type ExecutorFailure } from "../../output.js";
 import { executeInspectModel } from "../model3d/inspect.js";
+import { DEFAULT_SAMPLES } from "./samples.js";
 import { EASES } from "./timeline.js";
 
 export const STAGE_VERSION = "0";
+const MAX_SAMPLES = 256;
 /** Project-relative directories of the copied models and of the runtime. */
 export const STAGE_MODELS_DIR = "assets/models";
+export const STAGE_ENVIRONMENTS_DIR = "assets/environments";
 export const STAGE_RUNTIME = "assets/vendor/stage/runtime.js";
 
 const number = z.number().finite();
@@ -56,9 +59,42 @@ const modelSchema = z
   .refine((model) => !(model.path && (model.position || model.rotation)), "give either path, or position and rotation");
 
 const lightSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("directional"), position: vec3, color: color.optional(), intensity: number.min(0).optional(), shadow: z.boolean().optional() }),
+  z.strictObject({ type: z.literal("directional"), position: vec3, color: color.optional(), intensity: number.min(0).optional(), shadow: z.boolean().optional(), angle: number.min(0).max(45).optional() }),
   z.strictObject({ type: z.literal("point"), position: vec3, color: color.optional(), intensity: number.min(0).optional() }),
 ]);
+
+const part = number.min(0).max(1);
+
+/** Everything around the stage: the backdrop, the reflections and the light from all sides. */
+const environmentSchema = z
+  .strictObject({
+    /** A gradient, with an optional glow around the direction `toward`. */
+    sky: z.strictObject({ top: color, horizon: color, glow: color.optional(), toward: vec3.optional() }).optional(),
+    /** Path of an equirectangular .hdr picture, relative to the stage file. */
+    src: z.string().min(1).optional(),
+    /** Degrees the picture is turned about the vertical. */
+    rotation: number.optional(),
+    intensity: number.min(0).max(100).optional(),
+    /** How much of it surfaces mirror. */
+    reflections: part.optional(),
+  })
+  .refine((environment) => !environment.sky !== !environment.src, "give either sky or src")
+  .refine((environment) => environment.rotation === undefined || environment.src, "rotation turns the picture in src; a sky has toward");
+
+/** How the shot is filmed. */
+const lookSchema = z.strictObject({
+  /** Passes averaged into each frame. */
+  samples: z.number().int().min(1).max(MAX_SAMPLES).optional(),
+  exposure: number.min(0).max(100).optional(),
+  contrast: part.optional(),
+  bloom: part.optional(),
+  vignette: part.optional(),
+  grain: part.optional(),
+  /** Blur in front of and behind `distance` meters; by default the distance to the camera's target. */
+  focus: z.strictObject({ aperture: number.positive().max(1), distance: number.positive().optional() }).optional(),
+  /** Seconds the shutter is open: what moves meanwhile is blurred. */
+  shutter: number.min(0).max(1).optional(),
+});
 
 export const stageSchema = z.strictObject({
   version: z.literal(STAGE_VERSION),
@@ -67,12 +103,16 @@ export const stageSchema = z.strictObject({
   background: color.optional(),
   /** Strength of the soft light from all around. */
   ambient: number.min(0).optional(),
+  environment: environmentSchema.optional(),
+  /** Air that hides what is far away. Its color is the horizon's by default. */
+  fog: z.strictObject({ density: number.min(0).max(1), color: color.optional() }).optional(),
+  look: lookSchema.optional(),
   ground: z.strictObject({ color: color.optional(), radius: number.positive().optional() }).optional(),
   models: z.array(modelSchema).min(1).max(100),
   camera: z.array(z.strictObject({ ...key, position: vec3, target: vec3, fov: number.min(1).max(170).optional() })).min(1).refine(ascending, ASCENDING),
-  /** Default: one key light with a shadow. */
+  /** Default: one key light with a shadow, or only the environment when there is one. */
   lights: z.array(lightSchema).max(16).optional(),
-});
+}).refine((stage) => !(stage.environment && stage.ambient !== undefined), "ambient is the light without an environment; use environment.intensity");
 
 export type Stage = z.infer<typeof stageSchema>;
 
@@ -103,12 +143,31 @@ function runtimeFile(): string {
   return found;
 }
 
+const isRelative = (src: string) => !isAbsolute(src) && !/^[a-z][a-z0-9+.-]*:/i.test(src);
+
+/** The name of a file's copy: its own name and its content's. */
+function copyName(source: string, sha256: string, fallback: string): string {
+  const name = basename(source, extname(source)).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || fallback;
+  return `${name}-${sha256.slice(0, 12)}`;
+}
+
+async function isRadiance(file: string): Promise<boolean> {
+  const handle = await open(file);
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(512), 0, 512, 0);
+    const head = buffer.toString("latin1", 0, bytesRead);
+    return head.startsWith("#?") && head.includes("FORMAT=32-bit_rle_rgbe");
+  } finally {
+    await handle.close();
+  }
+}
+
 export interface PreparedStage {
   success: true;
   /** The stage with every `src` a project-relative path. */
   stage: Stage;
   warnings: string[];
-  /** Copy the models and the runtime into the project. */
+  /** Copy the models, the environment and the runtime into the project. */
   install: () => Promise<void>;
 }
 
@@ -122,7 +181,7 @@ export async function prepareStage(file: string, projectDir: string): Promise<Pr
 
   for (const [index, model] of read.stage.models.entries()) {
     const at = `models.${index}`;
-    if (isAbsolute(model.src) || /^[a-z][a-z0-9+.-]*:/i.test(model.src)) return refuse(`${at}.src must be a path relative to the stage file; got ${model.src}.`);
+    if (!isRelative(model.src)) return refuse(`${at}.src must be a path relative to the stage file; got ${model.src}.`);
     const source = resolve(dirname(resolve(file)), model.src);
     const inspected = await executeInspectModel({ file: source });
     if (!inspected.success) return refuse(`${at}.src: ${inspected.error}`, inspected.failure.suggestion);
@@ -139,22 +198,38 @@ export async function prepareStage(file: string, projectDir: string): Promise<Pr
     }
     for (const issue of issues) if (issue.severity === "warning" && issue.code.startsWith("MODEL_")) warnings.push(`${model.src}: ${issue.message}`);
 
-    const name = basename(source, extname(source)).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "model";
-    const src = `${STAGE_MODELS_DIR}/${name}-${sha256.slice(0, 12)}.glb`;
+    const src = `${STAGE_MODELS_DIR}/${copyName(source, sha256, "model")}.glb`;
     copies.set(src, source);
     models.push({ ...model, src, sha256 });
   }
 
+  let { environment } = read.stage;
+  if (environment?.src) {
+    if (!isRelative(environment.src)) return refuse(`environment.src must be a path relative to the stage file; got ${environment.src}.`);
+    const source = resolve(dirname(resolve(file)), environment.src);
+    if (!existsSync(source)) return refuse(`environment.src: File not found: ${environment.src}`);
+    if (!(await isRadiance(source))) return refuse(`environment.src is not a Radiance .hdr picture: ${environment.src}`, "Export the panorama as .hdr; .exr, .jpg and .png are not read.");
+    const src = `${STAGE_ENVIRONMENTS_DIR}/${copyName(source, (await hashFile(source)).sha256, "environment")}.hdr`;
+    copies.set(src, source);
+    environment = { ...environment, src };
+  }
+
+  const { look } = read.stage;
+  const samples = look?.samples ?? (look || environment ? DEFAULT_SAMPLES : 1);
+  if (samples > 1) warnings.push(`This stage draws every frame ${samples} times. Render it with --gpu: without a GPU it is very slow.`);
+
   return {
     success: true,
-    stage: { ...read.stage, models },
+    stage: { ...read.stage, models, ...(environment ? { environment } : {}) },
     warnings: [...new Set(warnings)],
     install: async () => {
       const runtime = join(projectDir, STAGE_RUNTIME);
       await mkdir(dirname(runtime), { recursive: true });
       await copyFile(runtimeFile(), runtime);
-      await mkdir(join(projectDir, STAGE_MODELS_DIR), { recursive: true });
-      for (const [src, source] of copies) if (resolve(projectDir, src) !== source) await copyFile(source, join(projectDir, src));
+      for (const [src, source] of copies) {
+        await mkdir(dirname(join(projectDir, src)), { recursive: true });
+        if (resolve(projectDir, src) !== source) await copyFile(source, join(projectDir, src));
+      }
     },
   };
 }

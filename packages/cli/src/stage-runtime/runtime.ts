@@ -3,6 +3,9 @@
  * Bundled to `dist/stage/runtime.js` and copied into the projects that use
  * it. Every frame is a function of the time it is asked for: there is no
  * clock, no animation loop and no randomness.
+ *
+ * A stage with an `environment` or a `look` is filmed: each frame is the
+ * average of many passes (see samples.ts). Any other stage is drawn once.
  */
 
 import * as THREE from "three";
@@ -11,10 +14,17 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { MeshoptDecoder } from "meshoptimizer";
 
+import { DEFAULT_SAMPLES, framePasses } from "../commands/_shared/stage/samples.js";
 import type { Stage } from "../commands/_shared/stage/stage.js";
 import { cameraAt, clipTimeAt, moveAt, type Vec3 } from "../commands/_shared/stage/timeline.js";
+import { createFilm, throughLens } from "./film.js";
+import { createSky, underSky } from "./sky.js";
 
 const DEFAULT_LIGHTS: NonNullable<Stage["lights"]> = [{ type: "directional", position: [4, 6, 4], intensity: 3, shadow: true }];
+/** Passes while someone watches the preview, where a frame has to be quick. */
+const PREVIEW_SAMPLES = 8;
+/** Set by the renderer that captures the frames, and only by it. */
+const rendering = () => "__HF_VIRTUAL_TIME__" in window;
 const degrees = (rotation: Vec3): Vec3 => rotation.map((v) => THREE.MathUtils.degToRad(v)) as Vec3;
 
 /** Load the stage and return the function that draws it at `t` seconds. */
@@ -24,12 +34,22 @@ export async function createStage(canvas: HTMLCanvasElement, stage: Stage): Prom
   renderer.setSize(canvas.width, canvas.height, false);
   renderer.shadowMap.enabled = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const filmed = stage.environment !== undefined || stage.look !== undefined;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(stage.background ?? "#101418");
-  const environment = new THREE.PMREMGenerator(renderer);
-  scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = stage.ambient ?? 0.4;
+  const sky = stage.environment ? await createSky(stage.environment, renderer) : null;
+  if (sky) {
+    if (!stage.background) sky.show(scene);
+  } else {
+    const environment = new THREE.PMREMGenerator(renderer);
+    scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = stage.ambient ?? 0.4;
+  }
+  if (stage.fog) {
+    const color = stage.fog.color ? new THREE.Color(stage.fog.color) : (sky?.horizon ?? (scene.background as THREE.Color));
+    scene.fog = new THREE.FogExp2(color, stage.fog.density);
+  }
 
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const files = new Map<string, ReturnType<typeof loader.loadAsync>>();
@@ -84,7 +104,8 @@ export async function createStage(canvas: HTMLCanvasElement, stage: Stage): Prom
   }
 
   const around = bounds.getBoundingSphere(new THREE.Sphere());
-  for (const light of stage.lights ?? DEFAULT_LIGHTS) {
+  const suns: Array<{ lamp: THREE.DirectionalLight; direction: THREE.Vector3; spread: number }> = [];
+  for (const light of stage.lights ?? (sky ? [] : DEFAULT_LIGHTS)) {
     const color = light.color ?? "#ffffff";
     if (light.type === "point") {
       const point = new THREE.PointLight(color, light.intensity ?? 20);
@@ -98,13 +119,8 @@ export async function createStage(canvas: HTMLCanvasElement, stage: Stage): Prom
     sun.target.position.copy(around.center);
     sun.position.copy(around.center).addScaledVector(direction, around.radius * 3);
     scene.add(sun, sun.target);
-    if (light.shadow) {
-      const reach = around.radius * 1.5;
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(2048, 2048);
-      Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: around.radius * 0.1, far: around.radius * 6 });
-      sun.shadow.normalBias = around.radius * 0.005;
-    }
+    suns.push({ lamp: sun, direction, spread: Math.tan(THREE.MathUtils.degToRad((light.angle ?? 0) / 2)) });
+    if (light.shadow) castShadow(sun, around.radius * 1.5, around.radius);
   }
 
   if (stage.ground) {
@@ -116,15 +132,92 @@ export async function createStage(canvas: HTMLCanvasElement, stage: Stage): Prom
   }
 
   const camera = new THREE.PerspectiveCamera(35, canvas.width / canvas.height, 0.05, 1000);
-  const draw = (t: number) => {
+  /** Put everything where it is at `t`; returns how far away the camera's target is. */
+  const pose = (t: number): number => {
     for (const update of updates) update(t);
     const at = cameraAt(stage.camera, t);
     camera.fov = at.fov;
     camera.updateProjectionMatrix();
     camera.position.set(...at.position);
     camera.lookAt(...at.target);
-    renderer.render(scene, camera);
+    return camera.position.distanceTo(new THREE.Vector3(...at.target));
   };
+  if (!filmed) {
+    await renderer.compileAsync(scene, camera);
+    return (t) => {
+      pose(t);
+      renderer.render(scene, camera);
+    };
+  }
+
+  const look = stage.look ?? {};
+  const film = createFilm(renderer, look, canvas.width, canvas.height);
+  const samples = look.samples ?? DEFAULT_SAMPLES;
+  const passes = framePasses(rendering() ? samples : Math.min(samples, PREVIEW_SAMPLES));
+  const skyLamp = new THREE.DirectionalLight();
+  if (sky) {
+    scene.add(skyLamp, skyLamp.target);
+    scene.traverse((node) => {
+      if (!(node as THREE.Mesh).isMesh) return;
+      for (const material of [(node as THREE.Mesh).material].flat()) underSky(material, sky, stage.environment?.reflections ?? 1);
+      // Glass lets the light through.
+      if ([(node as THREE.Mesh).material].flat().every((material) => material.transparent)) node.castShadow = false;
+    });
+    castShadow(skyLamp, 1, 1);
+  }
+  const toward = new THREE.Vector3();
+  const middle = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const up = new THREE.Vector3();
+
   await renderer.compileAsync(scene, camera);
-  return draw;
+  let drawn: number | undefined;
+  return (t) => {
+    if (t === drawn) return;
+    drawn = t;
+    film.begin();
+    for (const pass of passes) {
+      const away = pose(Math.max(0, t + pass.shutter * (look.shutter ?? 0)));
+      // Shadows are sharpest where the camera looks: the nearer its target, the smaller the place they cover.
+      const reach = Math.min(around.radius * 1.5, Math.max(away * 4, around.radius * 0.1));
+      camera.getWorldDirection(toward);
+      middle.copy(camera.position).addScaledVector(toward, away);
+      if (reach >= around.radius * 1.5) middle.copy(around.center);
+      for (const { lamp, direction, spread } of suns) {
+        side.set(direction.z, 0, -direction.x);
+        if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+        side.normalize();
+        up.crossVectors(direction, side);
+        toward.copy(direction).addScaledVector(side, pass.light[0] * spread).addScaledVector(up, pass.light[1] * spread);
+        aimLamp(lamp, toward.normalize(), middle, reach, around.radius);
+      }
+      if (sky) {
+        sky.aim(skyLamp, pass.sky);
+        aimLamp(skyLamp, skyLamp.userData.toward ?? up.set(0, 1, 0), middle, reach, around.radius);
+      }
+      const aperture = (look.focus?.aperture ?? 0) / 2;
+      throughLens(camera, pass.pixel, [pass.lens[0] * aperture, pass.lens[1] * aperture], look.focus?.distance ?? away, canvas.width, canvas.height);
+      film.expose(() => renderer.render(scene, camera), passes.length);
+    }
+    film.develop(t);
+  };
+}
+
+/** Give a lamp a shadow that covers `reach` meters around its target, from things up to `size` meters away. */
+function castShadow(lamp: THREE.DirectionalLight, reach: number, size: number): void {
+  lamp.castShadow = true;
+  lamp.shadow.mapSize.set(2048, 2048);
+  frameShadow(lamp, reach, size);
+}
+
+function frameShadow(lamp: THREE.DirectionalLight, reach: number, size: number): void {
+  Object.assign(lamp.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: size * 0.1, far: size * 6 });
+  lamp.shadow.camera.updateProjectionMatrix();
+  lamp.shadow.normalBias = (reach / 1.5) * 0.005;
+}
+
+function aimLamp(lamp: THREE.DirectionalLight, direction: THREE.Vector3, middle: THREE.Vector3, reach: number, size: number): void {
+  lamp.target.position.copy(middle);
+  lamp.position.copy(middle).addScaledVector(direction, size * 3);
+  if (lamp.castShadow) frameShadow(lamp, reach, size);
 }
