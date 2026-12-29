@@ -104,6 +104,10 @@ jobs:
       - name: Package smoke
         run: pnpm package:check
 
+      # As in CI: without FFmpeg some tests skip and others can fail.
+      - name: Install FFmpeg
+        uses: ./.github/actions/install-ffmpeg
+
       - name: Test
         run: pnpm test
         env:
