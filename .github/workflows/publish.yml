@@ -22,16 +22,14 @@ env:
   ONNXRUNTIME_NODE_INSTALL_CUDA: skip
 
 jobs:
-  publish:
+  # Runs without the publish job's credentials: FFmpeg comes from a cache that
+  # other workflows write to. As in CI, some tests skip or fail without FFmpeg.
+  test:
     runs-on: ubuntu-latest
     permissions:
-      # `contents: write` lets the gh-release step create the GitHub
-      # Release. `id-token: write` is the npm Trusted Publishing credential:
-      # npm exchanges this workflow's OIDC token for a one-time publish
-      # token, so there is no long-lived NPM_TOKEN, and provenance is
-      # attached automatically.
-      contents: write
-      id-token: write
+      contents: read
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
 
     steps:
       # Resolve the release tag from either an explicit workflow_dispatch input
@@ -61,9 +59,51 @@ jobs:
         with:
           ref: ${{ steps.resolve.outputs.tag }}
 
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Install FFmpeg
+        uses: ./.github/actions/install-ffmpeg
+
+      - name: Test
+        run: pnpm test
+        env:
+          CI: true
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      # `contents: write` lets the gh-release step create the GitHub
+      # Release. `id-token: write` is the npm Trusted Publishing credential:
+      # npm exchanges this workflow's OIDC token for a one-time publish
+      # token, so there is no long-lived NPM_TOKEN, and provenance is
+      # attached automatically.
+      contents: write
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.test.outputs.tag }}
+
       - name: Verify package version matches tag
         env:
-          RELEASE_TAG: ${{ steps.resolve.outputs.tag }}
+          RELEASE_TAG: ${{ needs.test.outputs.tag }}
         run: |
           TAG_VERSION="${RELEASE_TAG#v}"
           PACKAGE_VERSION=$(node -p "require('./package.json').version")
@@ -103,15 +143,6 @@ jobs:
 
       - name: Package smoke
         run: pnpm package:check
-
-      # As in CI: without FFmpeg some tests skip and others can fail.
-      - name: Install FFmpeg
-        uses: ./.github/actions/install-ffmpeg
-
-      - name: Test
-        run: pnpm test
-        env:
-          CI: true
 
       # Claude Desktop Extension bundle — attached to the GitHub Release
       # below so users can install via Settings → Extensions without
@@ -156,7 +187,7 @@ jobs:
         if: ${{ !inputs.dry-run }}
         id: notes
         env:
-          RELEASE_TAG: ${{ steps.resolve.outputs.tag }}
+          RELEASE_TAG: ${{ needs.test.outputs.tag }}
         run: |
           VERSION="${RELEASE_TAG#v}"
           # Extract the section between `## [VERSION]` and the next `## [`
@@ -175,8 +206,8 @@ jobs:
         if: ${{ !inputs.dry-run }}
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ steps.resolve.outputs.tag }}
-          name: ${{ steps.resolve.outputs.tag }}
+          tag_name: ${{ needs.test.outputs.tag }}
+          name: ${{ needs.test.outputs.tag }}
           body_path: /tmp/release-notes.md
           files: packages/mcp-server/dist-mcpb/*.mcpb
           draft: false
