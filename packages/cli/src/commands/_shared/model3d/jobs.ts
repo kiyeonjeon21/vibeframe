@@ -189,9 +189,9 @@ export async function runModel3d(options: RunModel3dOptions): Promise<Model3dRun
       session: result.job,
       outputs: result.saved.map((file) => file.path),
       ...(result.status === "failed" ? { error: { message: result.error ?? "3D generation failed", ...(result.errorKind ? { kind: result.errorKind } : {}) } } : {}),
-      // A job the provider reports as failed is not billed.
+      // A job the provider reports as failed is not billed; one it never confirmed may be.
       fallbackCost: () => {
-        const usd = result.status === "failed" ? 0 : model3dCostUsd(spec, options);
+        const usd = result.status === "failed" && result.errorKind !== "unconfirmed" ? 0 : model3dCostUsd(spec, options);
         return { usd: usd ?? 0, basis: "estimate" };
       },
     }),

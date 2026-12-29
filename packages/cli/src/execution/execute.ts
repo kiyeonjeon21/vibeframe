@@ -563,7 +563,7 @@ async function imageCost(
     }
   }
   if (!result.success) return { usd: 0, currency: "USD", basis: "none", verified: false };
-  const estimate = estimateImageCostUsd(provider, model, 1, params.resolution as string | undefined, params.size as string | undefined);
+  const estimate = estimateImageCostUsd({ provider, model, resolution: params.resolution as string | undefined, size: params.size as string | undefined, quality: params.quality as string | undefined });
   return { usd: estimate.costUsd, currency: "USD", basis: estimate.basis, verified: false };
 }
 

@@ -59,6 +59,7 @@ beforeEach(() => {
     outputPath: options.output,
     provider: options.provider,
     taskId: "task-1",
+    status: "completed",
   }));
 });
 

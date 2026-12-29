@@ -472,7 +472,7 @@ function defaultActionsForIssue(issue: ReviewIssue, projectDir: string): ReviewA
     code === "UNKNOWN_ASSET_FRESHNESS"
   ) {
     return [
-      commandReviewAction(`vibe build ${projectDir}${beatFlag} --stage assets --force --json`, {
+      commandReviewAction(`vibe build ${projectDir}${beatFlag} --stage assets${code === "UNKNOWN_ASSET_FRESHNESS" ? " --force" : ""} --json`, {
         label: beat ? `Regenerate assets for beat ${beat}` : "Regenerate stale or missing assets",
         reason: "Asset generation may call providers, so the host should confirm first.",
         sourceIssueCodes,

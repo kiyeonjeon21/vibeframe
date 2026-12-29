@@ -781,12 +781,12 @@ backdrop: "../outside.png"
 
   it("frontmatter providers.tts is used as the default when no CLI flag", async () => {
     await executeSceneBuild({ projectDir });
-    expect(resolveTtsProvider).toHaveBeenCalledWith("kokoro");
+    expect(resolveTtsProvider).toHaveBeenCalledWith("kokoro", { cwd: projectDir });
   });
 
   it("CLI ttsProvider flag overrides frontmatter", async () => {
     await executeSceneBuild({ projectDir, ttsProvider: "elevenlabs" });
-    expect(resolveTtsProvider).toHaveBeenCalledWith("elevenlabs");
+    expect(resolveTtsProvider).toHaveBeenCalledWith("elevenlabs", { cwd: projectDir });
   });
 
   it("returns structured failure when STORYBOARD.md missing", async () => {

@@ -72,17 +72,18 @@ export interface TtsResolution {
 
 /**
  * Resolve a TTS provider preference into a callable + metadata. An explicit
- * cloud provider without its key throws {@link TtsKeyMissingError}.
+ * cloud provider without its key throws {@link TtsKeyMissingError}. Keys come
+ * from `cwd`'s project configuration, the process's directory when unset.
  */
 export async function resolveTtsProvider(
   preferred: TtsProviderName = "auto",
+  options: { cwd?: string } = {},
 ): Promise<TtsResolution> {
-  const provider = await pickTtsProvider(preferred, async ({ envVar }) =>
-    Boolean(await getConfiguredApiKey(envVar)),
-  );
+  const configured = (envVar: string) => getConfiguredApiKey(envVar, undefined, options);
+  const provider = await pickTtsProvider(preferred, async ({ envVar }) => Boolean(await configured(envVar)));
   if (provider === "kokoro") return build(provider);
   const { envVar, label } = TTS_PROVIDER_KEYS[provider];
-  const key = await getApiKey(envVar, label);
+  const key = (await configured(envVar)) ?? (await getApiKey(envVar, label));
   if (!key) throw new TtsKeyMissingError(provider);
   return build(provider, key);
 }

@@ -82,9 +82,10 @@ type SeedanceAspect = (typeof VALID_ASPECTS)[number];
  * Seedance 2.0 is billed per token on fal.ai, not per second:
  *   cost = (tokens / 1000) × $0.014,  tokens/sec = (width × height × 24) / 1024
  * The "p" in a resolution is the SHORT side (720p 16:9 → 1280×720). The `fast`
- * tier bills ≈ 0.8× standard (and tops out at 720p), and supplying a reference
- * video applies ≈ 0.6× (a 40% discount). Verified against fal's published rates
- * (720p 16:9 = $0.3024/s, 1080p 16:9 = $0.682/s):
+ * tier bills ≈ 0.8× standard (and tops out at 720p). With reference videos the
+ * token rate drops to about 0.6×, but the seconds of those videos are billed
+ * too. Verified against fal's published rates (720p 16:9 = $0.3024/s,
+ * 1080p 16:9 = $0.682/s; reference rates read 2026-12-29):
  * https://fal.ai/models/bytedance/seedance-2.0/reference-to-video
  */
 const SEEDANCE_USD_PER_1K_TOKENS = 0.014;
@@ -92,7 +93,20 @@ const SEEDANCE_USD_PER_1K_TOKENS = 0.014;
 const SEEDANCE_25_USD_PER_1K_TOKENS = 0.0214;
 const SEEDANCE_25_1080P_USD_PER_1K_TOKENS = 0.0234;
 const SEEDANCE_FAST_FACTOR = 0.8;
-const SEEDANCE_VIDEO_REF_FACTOR = 0.6;
+/** What a reference video does to each variant's token rate. */
+const SEEDANCE_VIDEO_REF_FACTOR: Record<SeedanceVariant, number> = {
+  "seedance-2.0": 0.6144,
+  "seedance-2.0-fast": 0.6,
+  "seedance-2.5": 0.0128 / 0.0214,
+  "seedance-2.5-flash": 0.6144,
+};
+/** Most reference video each variant accepts, all files together, in seconds. */
+const MAX_REFERENCE_VIDEO_SEC: Record<SeedanceVariant, number> = {
+  "seedance-2.0": 15,
+  "seedance-2.0-fast": 15,
+  "seedance-2.5": 30.2,
+  "seedance-2.5-flash": 30.2,
+};
 const SEEDANCE_SHORT_SIDE: Record<string, number> = { "480p": 480, "720p": 720, "1080p": 1080 };
 
 /**
@@ -107,7 +121,11 @@ export function estimateSeedanceVideoCostUsd(opts: {
   aspectRatio?: string;
   /** The Seedance model; Seedance 2.0 when unset. */
   variant?: SeedanceVariant;
-  hasVideoReference?: boolean;
+  /**
+   * Seconds of reference video sent in, all files together; `"unknown"` when
+   * a length could not be read, which is priced at the most the model accepts.
+   */
+  referenceVideoSec?: number | "unknown";
 }): number {
   const shortSide = SEEDANCE_SHORT_SIDE[opts.resolution ?? "720p"] ?? 720;
   const [a, b] = (opts.aspectRatio ?? "16:9").split(":").map(Number);
@@ -125,8 +143,12 @@ export function estimateSeedanceVideoCostUsd(opts: {
       : SEEDANCE_USD_PER_1K_TOKENS;
   let usdPerSecond = (tokensPerSecond / 1000) * rate;
   if (variant === "seedance-2.0-fast" && shortSide <= 720) usdPerSecond *= SEEDANCE_FAST_FACTOR;
-  if (opts.hasVideoReference) usdPerSecond *= SEEDANCE_VIDEO_REF_FACTOR;
-  return Number((usdPerSecond * Math.max(0, opts.durationSec)).toFixed(2));
+  let seconds = Math.max(0, opts.durationSec);
+  if (opts.referenceVideoSec !== undefined) {
+    usdPerSecond *= SEEDANCE_VIDEO_REF_FACTOR[variant];
+    seconds += opts.referenceVideoSec === "unknown" ? MAX_REFERENCE_VIDEO_SEC[variant] : opts.referenceVideoSec;
+  }
+  return Number((usdPerSecond * seconds).toFixed(2));
 }
 
 /** Shape of the video object Seedance returns. */

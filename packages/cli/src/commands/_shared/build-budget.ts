@@ -44,6 +44,8 @@ export const OVER_BUDGET: unique symbol = Symbol("over-budget");
 export class BuildBudget {
   private committed = 0;
   readonly refusals: BudgetRefusal[] = [];
+  /** Calls whose answer was lost: the provider may have done the work and billed it. */
+  readonly unconfirmed: BudgetedCall[] = [];
 
   /** `capUsd` undefined: track spend, refuse nothing. */
   constructor(readonly capUsd?: number) {}
@@ -58,7 +60,7 @@ export class BuildBudget {
    * what was metered. `failed` says when a result means the provider did
    * not do the work (so, with nothing metered, it was not charged).
    */
-  async spend<T>(
+  async spend<T extends { success: boolean; errorKind?: string }>(
     call: BudgetedCall,
     fn: () => Promise<T>,
     failed: (result: T) => boolean = () => false
@@ -73,6 +75,7 @@ export class BuildBudget {
     let settled = estimate;
     try {
       const { result, usage } = await meterUsage(fn);
+      if (result.errorKind === "unconfirmed") this.unconfirmed.push({ ...call, estimateUsd: estimate });
       if (usage.length > 0) settled = costOf(usage, () => ({ usd: estimate, basis: "estimate" })).usd;
       else if (failed(result)) settled = 0;
       return result;
@@ -98,6 +101,12 @@ export function describeRefusals(budget: BuildBudget): string | undefined {
     `(first: ${first.asset}${first.beatId ? ` for beat "${first.beatId}"` : ""}, ` +
     `$${first.estimateUsd.toFixed(2)} on top of $${first.committedUsd.toFixed(2)} committed).`
   );
+}
+
+/** The build warning for calls whose answer was lost. */
+export function describeUnconfirmed(calls: readonly BudgetedCall[]): string {
+  const names = calls.map((call) => `${call.asset}${call.beatId ? ` for beat "${call.beatId}"` : ""}`);
+  return `The provider never confirmed ${names.join(", ")}, so it may have been made and billed. Check the provider's dashboard before building again.`;
 }
 
 /** The build's cost cap and where it came from. */

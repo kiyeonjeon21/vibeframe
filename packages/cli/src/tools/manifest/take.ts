@@ -197,7 +197,7 @@ function continuedLine(result: TakeContinueResult): string {
   if (result.dryRun) {
     return `Would ${result.continuation} ${result.parentTakeId} on ${result.provider}: ${result.estimate.basis === "upper-bound" ? "up to" : "about"} $${result.estimate.usd} -> ${result.output}`;
   }
-  if (result.status !== "completed") return `${result.provider} accepted the ${result.continuation} of ${result.parentTakeId} (task ${result.taskId}, ${result.status})`;
+  if (result.status !== "completed") return `${result.uncollected ?? `${result.provider} accepted the ${result.continuation} of ${result.parentTakeId} (task ${result.taskId}, ${result.status}).`} ${result.statusCommand}`;
   return `${done} ${result.parentTakeId}${result.takeId ? ` as ${result.takeId}` : ""} -> ${result.outputPath}`;
 }
 

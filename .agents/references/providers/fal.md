@@ -117,7 +117,9 @@ Tripo with one image and Meshy image-to-3d were not run: their inputs, output fi
 - Our code comment says Seedance i2v rejects data URIs; that contradicts the general fal docs and was not re-probed (unverified).
 - Image inputs: 2.0 i2v takes JPEG / PNG / WebP up to 30 MB; 2.5 i2v also takes gif and avif; r2v images up to 30 MB each, 30 images max (docs).
 - 2.5 r2v reference videos must be 1.8-30.2s, at most 200 MB, 300-6000 px per side, 24-60 fps, combined at most 30.2s (docs).
-- Reference video inputs multiply the price by 0.6 but you also pay for the input video seconds (docs).
+- Reference video inputs lower the rate, but the input video seconds are billed along with the output (docs, 2026-12-29):
+  $0.0086016 per 1K tokens on 2.0, 0.6x on 2.0 fast, $0.0128 on 2.5 at 480p/720p and $0.0140 at 1080p, 0.6144x on 2.5 flash.
+  The estimate reads the length of local files; for a URL it assumes the combined limit, 15 s on 2.0 and 30.2 s on 2.5.
 - Seedance 2.5 i2v page says resolution is 480p or 720p, while t2v / r2v schemas and the pricing blurb include 1080p (docs, conflicting).
 - `aspect_ratio: auto` makes cost unpredictable because frame area drives tokens (docs).
 

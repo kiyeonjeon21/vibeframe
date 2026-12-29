@@ -170,7 +170,7 @@ export const generateMusicTool = defineTool({
     "Generate background music from text prompt. ElevenLabs (default, up to 10min) or Replicate MusicGen (max 30s). Requires ELEVENLABS_API_KEY or REPLICATE_API_TOKEN.",
   schema: z.object({
     prompt: z.string().describe("Description of the music to generate"),
-    output: z.string().optional().describe("Output audio file path (default: music.mp3)"),
+    output: z.string().optional().describe("Output audio file path (default: music.mp3, or the next free music-N.mp3)"),
     duration: z
       .number()
       .optional()
@@ -189,21 +189,24 @@ export const generateMusicTool = defineTool({
       .describe("Wait for Replicate completion. Set false to return a local job id."),
   }),
   async execute(args, ctx) {
-    const result = await executeMusic({ ...args, take: { via: "mcp", command: "generate_music", cwd: ctx.workingDirectory } });
+    const output = args.output ?? defaultOutputIn(ctx.workingDirectory, "music.mp3");
+    const result = await executeMusic({ ...args, output, take: { via: "mcp", command: "generate_music", cwd: ctx.workingDirectory } });
     if (!result.success) return failedTool(result, "Music gen failed");
     let job: Awaited<ReturnType<typeof createAndWriteJobRecord>> | undefined;
-    if (args.wait === false && result.provider === "replicate" && result.taskId) {
+    if (result.provider === "replicate" && result.taskId) {
       job = await createAndWriteJobRecord({
         jobType: "generate-music",
         provider: "replicate",
         providerTaskId: result.taskId,
         status: "running",
         workingDirectory: ctx.workingDirectory,
-        command: "generate_music wait=false",
+        command: "generate_music",
         prompt: args.prompt,
+        outputPath: output,
         takeId: result.takeId,
       });
     }
+    const warnings = [result.uncollected, result.takeError].filter((w) => w !== undefined);
     return {
       success: true,
       data: {
@@ -214,7 +217,7 @@ export const generateMusicTool = defineTool({
         status: result.status,
         jobId: job?.id,
         ...(result.takeId ? { takeId: result.takeId } : {}),
-        ...(result.takeError ? { warnings: [result.takeError] } : {}),
+        ...(warnings.length > 0 ? { warnings } : {}),
         statusCommand: job
           ? `vibe status job ${job.id} --project ${job.projectDir} --json`
           : undefined,
@@ -235,7 +238,7 @@ export const generateImageTool = defineTool({
   title: "Generate Image",
   annotations: { readOnly: false, openWorld: true },
   description:
-    "Generate an image using AI. Supports Gemini (free), OpenAI GPT Image, or Grok Imagine. Requires GOOGLE_API_KEY (Gemini), OPENAI_API_KEY (OpenAI), or XAI_API_KEY (Grok).",
+    "Generate an image using AI. Supports Gemini, OpenAI GPT Image, or Grok Imagine; every provider bills per image. Requires GOOGLE_API_KEY (Gemini), OPENAI_API_KEY (OpenAI), or XAI_API_KEY (Grok).",
   schema: z.object({
     prompt: z.string().describe("Image description prompt"),
     provider: z
@@ -261,7 +264,7 @@ export const generateImageTool = defineTool({
     if (!result.success)
       return failedTool(result, "Image generation failed");
     // Image providers are not metered: list price per image, as the CLI reports.
-    const cost = estimateImageCostUsd(result.provider ?? args.provider ?? "gemini", args.model, result.images?.length ?? 1, args.resolution, args.size);
+    const cost = estimateImageCostUsd({ provider: result.provider ?? args.provider ?? "gemini", model: args.model, count: result.images?.length, resolution: args.resolution, size: args.size, quality: args.quality });
     return {
       success: true,
       data: {
@@ -372,7 +375,7 @@ export const generateVideoTool = defineTool({
       return failedTool({ ...result, error: `${result.error ?? "Video gen failed"}${taskNote}` }, "Video gen failed");
     }
     let job: Awaited<ReturnType<typeof createAndWriteJobRecord>> | undefined;
-    if (args.wait === false && result.taskId && result.status !== "completed") {
+    if (result.taskId && result.status !== "completed") {
       job = await createAndWriteJobRecord({
         jobType: "generate-video",
         provider: result.provider ?? args.provider ?? "unknown",
@@ -380,7 +383,7 @@ export const generateVideoTool = defineTool({
         providerJob: result.job,
         status: "running",
         workingDirectory: ctx.workingDirectory,
-        command: "generate_video wait=false",
+        command: "generate_video",
         prompt: args.prompt,
         outputPath: output,
         takeId: result.takeId,
@@ -393,8 +396,9 @@ export const generateVideoTool = defineTool({
       resolution: args.resolution,
       ratio: args.ratio,
       seedanceModel: args.seedanceModel,
-      refVideos: args.refVideos,
+      referenceVideoSec: result.referenceVideoSec,
     });
+    const warnings = [result.uncollected, result.takeError].filter((w) => w !== undefined);
     return {
       success: true,
       data: {
@@ -407,7 +411,7 @@ export const generateVideoTool = defineTool({
         ...(result.takeId ? { takeId: result.takeId } : {}),
         ...(cost.costUsd !== undefined ? { costUsd: cost.costUsd, costEstimated: cost.costEstimated } : {}),
         jobId: job?.id,
-        ...(result.takeError ? { warnings: [result.takeError] } : {}),
+        ...(warnings.length > 0 ? { warnings } : {}),
         statusCommand: job
           ? `vibe status job ${job.id} --project ${job.projectDir} --json`
           : undefined,
@@ -470,12 +474,28 @@ export const generateVideoExtendTool = defineTool({
     wait: z.boolean().optional().describe("Wait for completion (default: true)"),
   }),
   async execute(args, ctx) {
+    const output = args.output ?? defaultOutputIn(ctx.workingDirectory, "video-extended.mp4");
     const result = await executeVideoExtend({
       ...args,
       take: { via: "mcp", command: "generate_video_extend", cwd: ctx.workingDirectory },
-      output: args.output ?? defaultOutputIn(ctx.workingDirectory, "video-extended.mp4"),
+      output,
     });
     if (!result.success) return failedTool(result, "Extend failed");
+    const job =
+      result.taskId && result.status !== "completed"
+        ? await createAndWriteJobRecord({
+            jobType: "generate-video",
+            provider: args.provider ?? "kling",
+            providerTaskId: result.taskId,
+            providerJob: result.job,
+            status: "running",
+            workingDirectory: ctx.workingDirectory,
+            command: "generate_video_extend",
+            prompt: args.prompt,
+            outputPath: output,
+            takeId: result.takeId,
+          })
+        : undefined;
     // A metered extension leaves costUsd to the call's usage meter, as generate_video does.
     const cost = result.metered
       ? undefined
@@ -490,9 +510,11 @@ export const generateVideoExtendTool = defineTool({
         videoUrl: result.videoUrl,
         duration: result.duration,
         outputPath: result.outputPath,
+        ...(job ? { jobId: job.id, statusCommand: `vibe status job ${job.id} --project ${job.projectDir} --json` } : {}),
+        ...(result.uncollected ? { warnings: [result.uncollected] } : {}),
       },
       humanLines: [
-        `✅ Video extended (${result.status})${result.outputPath ? ` → ${result.outputPath}` : ""}`,
+        `✅ Video extended (${result.status})${result.outputPath ? ` → ${result.outputPath}` : job ? ` → ${job.id}` : ""}`,
       ],
     };
   },

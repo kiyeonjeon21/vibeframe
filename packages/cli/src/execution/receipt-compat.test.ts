@@ -150,6 +150,8 @@ async function produceReceipts(): Promise<Record<Produced, Receipt>> {
     params: { provider: "openai", prompt: "a kite", size: "1024x1024", output: "kite.png" },
     caller: CALLERS.failed,
   });
+  // Finish it before the routed job's first choice, which may be the same provider, starts refusing.
+  await api.runtime.engine.idle();
   // The routed job: cheapest, no provider named. Its first choice is rate-limited, so it falls back to the next candidate.
   const routed = { operation: "image.generate", params: { prompt: "a lighthouse", output: "lighthouse.png" }, routing: { policy: "cheapest" } };
   const decided = await api.request("POST", "/v1/operations/validate", { body: routed });

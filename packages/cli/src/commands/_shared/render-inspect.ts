@@ -587,7 +587,7 @@ export async function inspectRender(opts: RenderInspectOptions): Promise<RenderI
           if (semanticHold && beat?.id) {
             retryWith.push(
               `vibe storyboard get ${projectDir} ${beat.id} --json`,
-              `vibe build ${projectDir} --beat ${beat.id} --stage assets --force --json`
+              `vibe build ${projectDir} --beat ${beat.id} --stage assets --json`
             );
           } else {
             retryWith.push(

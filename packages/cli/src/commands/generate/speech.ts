@@ -18,7 +18,7 @@ import { rejectControlChars, validateOutputPath } from "../validate.js";
 import { resolveTtsProvider } from "../_shared/tts-resolve.js";
 import { TTS_PROVIDER_KEYS, parseTtsProviderName, type TtsProviderName } from "../_shared/tts-providers.js";
 import { ApiKeyError } from "../../utils/api-key.js";
-import { narrationCostUsd } from "../_shared/build-plan.js";
+import { narrationCostUsd } from "../_shared/narration-cost.js";
 import { withTake, type TakeContext } from "../../takes/record.js";
 
 // ── Library: executeSpeech ──────────────────────────────────────────────
@@ -70,7 +70,7 @@ export async function executeSpeech(options: ExecuteSpeechOptions): Promise<Exec
       provider: result.provider ?? "unknown",
       model: result.model,
       outputs: result.outputPath ? [result.outputPath] : [],
-      fallbackCost: () => ({ usd: narrationCostUsd(result.provider), basis: "estimate" }),
+      fallbackCost: () => ({ usd: narrationCostUsd(result.provider, options.text, result.model ?? options.model), basis: "estimate" }),
     }),
   );
 }

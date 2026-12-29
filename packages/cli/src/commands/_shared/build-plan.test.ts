@@ -5,10 +5,13 @@ import { dirname, join, resolve } from "node:path";
 
 import { estimateSeedanceVideoCostUsd } from "@vibeframe/ai-providers";
 
-import { buildImageCostUsd, createBuildPlan, narrationCostUsd } from "./build-plan.js";
+import { buildImageCostUsd, createBuildPlan } from "./build-plan.js";
+import { narrationCostUsd } from "./narration-cost.js";
 
 /** One hd 1536x1024 OpenAI image, the default build image, at its catalog price. */
-const IMAGE_USD = buildImageCostUsd("openai", undefined, "1536x1024");
+/** A plan rounds its total up. */
+const wholeCents = (usd: number) => Math.ceil(usd * 100 - 1e-6) / 100;
+const IMAGE_USD = buildImageCostUsd("openai", { size: "1536x1024", quality: "hd" });
 import { augmentBackdropPrompt } from "./build-backdrop-prompt.js";
 import { backdropCacheDescriptor, narrationCacheDescriptor } from "./build-cache.js";
 import { writeAssetMetadata } from "./build-asset-metadata.js";
@@ -74,9 +77,9 @@ describe("createBuildPlan", () => {
   it("rounds the total up to whole cents, so a cap it passes covers every reservation", async () => {
     const dir = await makeProject();
     const plan = await createBuildPlan({ projectDir: dir, stage: "assets", skipNarration: true });
-    // One image at the catalog price, 0.317, is planned as 0.32, never 0.31.
-    expect(IMAGE_USD).toBeCloseTo(0.317, 6);
-    expect(plan.estimatedCostUsd).toBe(0.32);
+    // One image at the catalog price, 0.0412, is planned as 0.05, never 0.04.
+    expect(IMAGE_USD).toBeCloseTo(0.0412, 6);
+    expect(plan.estimatedCostUsd).toBe(0.05);
   });
 
   it("prices composition as the build runs it: no model, no key, no cost", async () => {
@@ -151,9 +154,9 @@ describe("createBuildPlan", () => {
     expect(plan.beats[0].assets.narration).toMatchObject({
       provider: "gemini",
       path: "assets/narration-hook.wav",
-      estimatedCostUsd: narrationCostUsd("gemini"),
+      estimatedCostUsd: narrationCostUsd("gemini", "Say the thing."),
     });
-    expect(narrationCostUsd("gemini")).toBeGreaterThan(0);
+    expect(narrationCostUsd("gemini", "Say the thing.")).toBeGreaterThan(0);
   });
 
   it("names GOOGLE_API_KEY when --tts gemini has no key", async () => {
@@ -201,13 +204,13 @@ describe("createBuildPlan", () => {
       aspectRatio: "16:9",
     });
     // total = keyframe still (hd image) + image-to-video clip
-    expect(plan.estimatedCostUsd).toBeCloseTo(IMAGE_USD + videoCost, 2);
+    expect(plan.estimatedCostUsd).toBe(wholeCents(IMAGE_USD + videoCost));
 
     // Review-before-spend: --skip-video plans the keyframe still but no clip.
     const stills = await createBuildPlan({ projectDir: dir, stage: "assets", skipVideo: true });
     expect(stills.beats[0].assets.keyframe?.willGenerate).toBe(true);
     expect(stills.beats[0].assets.video).toBeNull();
-    expect(stills.estimatedCostUsd).toBeCloseTo(IMAGE_USD, 2); // image only, no paid video
+    expect(stills.estimatedCostUsd).toBe(wholeCents(IMAGE_USD)); // image only, no paid video
   });
 
   it("does not estimate cost for cached assets", async () => {
@@ -676,23 +679,5 @@ Body.
       `vibe storyboard revise ${dir} --from "<request>" --dry-run --json`,
     ]);
     expect(plan.nextCommands).toEqual(plan.retryWith);
-  });
-});
-
-describe("narrationCostUsd", () => {
-  it("charges $0 for local kokoro narration", () => {
-    // Regression: a flat per-narration charge made zero-key kokoro builds
-    // report phantom spend ($0.05/beat) in build-report costUsd.
-    expect(narrationCostUsd("kokoro")).toBe(0);
-  });
-
-  it("charges $0 for local/referenced and unknown providers", () => {
-    expect(narrationCostUsd("local")).toBe(0);
-    expect(narrationCostUsd(undefined)).toBe(0);
-  });
-
-  it("charges paid providers their per-beat rate", () => {
-    expect(narrationCostUsd("elevenlabs")).toBe(0.05);
-    expect(narrationCostUsd("gemini")).toBe(0.01);
   });
 });

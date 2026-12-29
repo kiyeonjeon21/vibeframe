@@ -539,7 +539,7 @@ export const editImageTool = defineTool({
   async execute(args, ctx) {
     const result = await executeImageEdit({ ...args, take: { via: "mcp", command: "edit_image", cwd: ctx.workingDirectory } });
     if (!result.success) return failedTool(result, "Image edit failed");
-    const cost = estimateImageCostUsd(args.provider ?? "gemini", args.model, 1, args.resolution);
+    const cost = estimateImageCostUsd({ provider: args.provider ?? "gemini", model: args.model, resolution: args.resolution, inputImages: args.imagePaths.length });
     return {
       success: true,
       data: {

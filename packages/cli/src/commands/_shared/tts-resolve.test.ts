@@ -86,7 +86,7 @@ describe("resolveTtsProvider", () => {
 
       expect(r.provider).toBe("elevenlabs");
       expect(r.audioExtension).toBe("mp3");
-      expect(getConfiguredApiKey).toHaveBeenCalledWith("ELEVENLABS_API_KEY");
+      expect(getConfiguredApiKey).toHaveBeenCalledWith("ELEVENLABS_API_KEY", undefined, {});
       expect(createSpeechGenerator).toHaveBeenCalledWith("elevenlabs", "sk-test");
     });
 
@@ -94,13 +94,13 @@ describe("resolveTtsProvider", () => {
       getConfiguredApiKey.mockImplementation(async (envVar: unknown) =>
         envVar === "GOOGLE_API_KEY" ? "AIza-test" : undefined,
       );
-      getApiKey.mockResolvedValue("AIza-test");
 
-      const r = await resolveTtsProvider("auto");
+      const r = await resolveTtsProvider("auto", { cwd: "/project" });
 
       expect(r.provider).toBe("gemini");
       expect(r.audioExtension).toBe("wav");
-      expect(getApiKey).toHaveBeenCalledWith("GOOGLE_API_KEY", "Google");
+      // The key of the project being built, wherever the command runs.
+      expect(getConfiguredApiKey).toHaveBeenLastCalledWith("GOOGLE_API_KEY", undefined, { cwd: "/project" });
       expect(createSpeechGenerator).toHaveBeenCalledWith("gemini", "AIza-test");
     });
 
@@ -167,14 +167,14 @@ describe("resolveTtsProvider", () => {
   });
 
   describe("explicit gemini", () => {
-    it("uses Gemini with the Google key", async () => {
+    it("asks for the Google key when none is configured", async () => {
       getApiKey.mockResolvedValue("AIza-real");
 
       const r = await resolveTtsProvider("gemini");
 
       expect(r).toMatchObject({ provider: "gemini", audioExtension: "wav" });
       expect(createSpeechGenerator).toHaveBeenCalledWith("gemini", "AIza-real");
-      expect(getConfiguredApiKey).not.toHaveBeenCalled();
+      expect(getApiKey).toHaveBeenCalledWith("GOOGLE_API_KEY", "Google");
     });
 
     it("throws TtsKeyMissingError naming GOOGLE_API_KEY when the key is absent", async () => {

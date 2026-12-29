@@ -37,7 +37,7 @@ import { rejectControlChars, validateOutputPath } from "../validate.js";
 import { defaultOutputPath } from "../_shared/default-output.js";
 import { loadProviderDefaults, resolveProvider } from "../../utils/provider-resolver.js";
 import { executeVideoGenerate, type VideoGenerateOptions } from "../ai-video.js";
-import { realRunCost } from "../_shared/video-cost.js";
+import { realRunCost, referenceVideoSeconds } from "../_shared/video-cost.js";
 
 export { realRunCost };
 import { createAndWriteJobRecord } from "../_shared/status-jobs.js";
@@ -238,7 +238,7 @@ Examples:
           // the most a Grok or Omni request can bill. Others keep the tier bound.
           let costUsd: number | undefined;
           if (provider === "seedance") {
-            costUsd = realRunCost(provider, options).costUsd;
+            costUsd = realRunCost(provider, { ...options, referenceVideoSec: await referenceVideoSeconds(options.refVideos) }).costUsd;
           } else {
             try {
               costUsd = await expectedVideoCostUsd(provider, {
@@ -350,17 +350,23 @@ Examples:
             outputPath: output,
             takeId: result.takeId,
           });
-          spinner?.succeed(chalk.green(`Generation started: ${providerLabel} task ${result.taskId}`));
+          if (result.uncollected) spinner?.warn(chalk.yellow(`${result.uncollected} (${providerLabel} task ${result.taskId})`));
+          else spinner?.succeed(chalk.green(`Generation started: ${providerLabel} task ${result.taskId}`));
           if (isJsonMode()) {
             // Submitted work is billed whether or not this call waits for it.
-            const { warnings: costWarnings, ...cost } = realRunCostFields(result.metered, provider, options);
+            const { warnings: costWarnings, ...cost } = realRunCostFields(result.metered, provider, { ...options, referenceVideoSec: result.referenceVideoSec });
             outputSuccess({
               command: "generate video",
               startedAt,
               // Undefined for a metered job: outputSuccess then prices the meter.
               costUsd: cost.costUsd,
               costEstimated: cost.costEstimated,
-              warnings: [...lifecycleWarnings, ...costWarnings, ...(result.takeError ? [result.takeError] : [])],
+              warnings: [
+                ...lifecycleWarnings,
+                ...costWarnings,
+                ...(result.uncollected ? [result.uncollected] : []),
+                ...(result.takeError ? [result.takeError] : []),
+              ],
               data: {
                 provider,
                 taskId: result.taskId,
@@ -372,12 +378,12 @@ Examples:
             });
             return;
           }
-          console.log(chalk.dim(`  Check it with: ${job.retryWith[0]}`));
+          console.log(chalk.dim(`  ${result.uncollected ? "Collect it without paying again" : "Check it with"}: ${job.retryWith[0]}`));
           return;
         }
 
         spinner?.succeed(chalk.green("Video generated"));
-        const { warnings: costWarnings, ...cost } = realRunCostFields(result.metered, provider, options);
+        const { warnings: costWarnings, ...cost } = realRunCostFields(result.metered, provider, { ...options, referenceVideoSec: result.referenceVideoSec });
         if (isJsonMode()) {
           outputSuccess({
             command: "generate video",

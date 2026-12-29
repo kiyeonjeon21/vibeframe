@@ -66,7 +66,7 @@ describe("estimateFor", () => {
   it("is the catalog price, as a decimal string, for a priced image request", async () => {
     const model = defaultModel("openai", "image").id;
     expect(findModel("openai", "image", model)?.price?.usd).toBeGreaterThan(0);
-    const listed = catalogImageCostUsd("openai", model, 1);
+    const listed = catalogImageCostUsd({ provider: "openai", model });
     expect(listed).toBeGreaterThan(0);
 
     const estimate = await estimateFor(descriptor("image.generate"), "openai", model, { provider: "openai", prompt: "x", output: "o.png" });

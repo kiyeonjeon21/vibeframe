@@ -119,6 +119,20 @@ export function isFreshCanonicalAsset(opts: {
   return Object.entries(opts.options).every(([key, value]) => metadata.options?.[key] === value);
 }
 
+/**
+ * The cache key of a narration that can stay as it is: the same words in the
+ * same voice, spoken by the provider asked for. `auto` asks for none, so a
+ * key added or removed later never has a finished narration spoken again.
+ */
+export function keptNarrationKey(
+  metadata: BuildAssetMetadata | null,
+  want: { cue: string; voice?: string; /** As written; unset or `auto` for any. */ requested?: string | null }
+): string | undefined {
+  if (!metadata || metadata.cue !== want.cue || (metadata.options?.voice ?? undefined) !== want.voice) return undefined;
+  const provider = want.requested?.trim().toLowerCase() || "auto";
+  return provider === "auto" || metadata.provider === provider ? metadata.cacheKey : undefined;
+}
+
 export async function writeAssetMetadata(opts: {
   projectDir: string;
   kind: BuildAssetKind;

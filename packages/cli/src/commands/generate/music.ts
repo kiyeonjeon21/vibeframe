@@ -14,6 +14,7 @@ import {
   ELEVENLABS_MUSIC_MODEL,
   ElevenLabsProvider,
   ReplicateProvider,
+  isProviderError,
   type ProviderErrorKind,
 } from "@vibeframe/ai-providers";
 import { requireApiKey, requireConfiguredApiKey } from "../../utils/api-key.js";
@@ -45,6 +46,8 @@ export interface ExecuteMusicResult {
   taskId?: string;
   status?: string;
   audioUrl?: string;
+  /** Why a submitted job could not be collected now, when it is not only still running. */
+  uncollected?: string;
   error?: string;
   errorKind?: ProviderErrorKind;
   /** The take this generation recorded. */
@@ -125,31 +128,27 @@ async function runMusic(
       return { success: false, error: result.error || "Music generation failed", errorKind: result.errorKind };
     }
 
-    if (options.wait === false) {
-      return {
-        success: true,
-        provider: "replicate",
-        taskId: result.taskId,
-        status: "processing",
-        duration,
-      };
+    const submitted = { success: true, provider: "replicate", taskId: result.taskId, status: "processing", duration };
+    if (options.wait === false) return submitted;
+
+    // Replicate has the job from here on: a wait that runs out, a failed poll
+    // or a failed download leaves it to be collected later, not paid for again.
+    try {
+      const finalResult = await replicate.waitForMusic(result.taskId);
+      if (!finalResult.success || !finalResult.audioUrl) {
+        return { success: false, error: finalResult.error || "Music generation failed" };
+      }
+      const response = await fetch(finalResult.audioUrl);
+      if (!response.ok) throw new Error(`download failed with HTTP ${response.status}`);
+      const audioBuffer = Buffer.from(await response.arrayBuffer());
+      const outputPath = resolve(process.cwd(), options.output || "music.mp3");
+      await mkdir(dirname(outputPath), { recursive: true });
+      await writeFile(outputPath, audioBuffer);
+      return { success: true, outputPath, provider: "replicate", duration };
+    } catch (error) {
+      if (isProviderError(error) && error.kind === "timeout") return submitted;
+      return { ...submitted, uncollected: `The music could not be collected yet: ${error instanceof Error ? error.message : String(error)}` };
     }
-
-    const finalResult = await replicate.waitForMusic(result.taskId);
-    if (!finalResult.success || !finalResult.audioUrl) {
-      return { success: false, error: finalResult.error || "Music generation failed" };
-    }
-
-    const response = await fetch(finalResult.audioUrl);
-    if (!response.ok)
-      return { success: false, error: "Failed to download generated audio" };
-
-    const audioBuffer = Buffer.from(await response.arrayBuffer());
-    const outputPath = resolve(process.cwd(), options.output || "music.mp3");
-    await mkdir(dirname(outputPath), { recursive: true });
-    await writeFile(outputPath, audioBuffer);
-
-    return { success: true, outputPath, provider: "replicate", duration };
   } catch (error) {
     return {
       success: false,
@@ -225,19 +224,21 @@ export function registerMusicCommand(parent: Command): void {
         exitWithError(providerFailure(result.error ?? "Music generation failed", result.errorKind));
       }
 
-      // Replicate --no-wait: record the job so `vibe status job` can finish it.
+      // Replicate job not collected (--no-wait, or it could not be): record it so `vibe status job` can finish it.
       if (result.taskId && !result.outputPath) {
-        const job = await recordMusicNoWaitJob({ provider: "replicate", providerTaskId: result.taskId, prompt, takeId: result.takeId });
+        const job = await recordMusicNoWaitJob({ provider: "replicate", providerTaskId: result.taskId, prompt, outputPath: resolve(options.output), takeId: result.takeId });
         if (isJsonMode()) {
           outputSuccess({
             command: "generate music",
             startedAt,
+            ...(result.uncollected ? { warnings: [result.uncollected] } : {}),
             data: { ...noWaitMusicData("replicate", result.taskId, job), ...(result.takeId ? { takeId: result.takeId } : {}) },
           });
           return;
         }
-        spinner?.succeed(chalk.green(`Music generation started (task ${result.taskId})`));
-        console.log(chalk.dim(`Check status with: ${job.retryWith[0]}`));
+        if (result.uncollected) spinner?.warn(chalk.yellow(`${result.uncollected} (task ${result.taskId})`));
+        else spinner?.succeed(chalk.green(`Music generation started (task ${result.taskId})`));
+        console.log(chalk.dim(`${result.uncollected ? "Collect it without paying again" : "Check status"} with: ${job.retryWith[0]}`));
         return;
       }
 
@@ -267,6 +268,7 @@ async function recordMusicNoWaitJob(opts: {
   provider: string;
   providerTaskId: string;
   prompt: string;
+  outputPath: string;
   takeId?: string;
 }): Promise<JobRecord> {
   return createAndWriteJobRecord({
@@ -276,6 +278,7 @@ async function recordMusicNoWaitJob(opts: {
     status: "running",
     command: "generate music --no-wait",
     prompt: opts.prompt,
+    outputPath: opts.outputPath,
     takeId: opts.takeId,
   });
 }

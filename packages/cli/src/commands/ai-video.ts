@@ -26,7 +26,7 @@ import {
 } from "@vibeframe/ai-providers";
 import { resolveProvider } from "../utils/provider-resolver.js";
 import { withTake, type TakeContext, type TakeOutcome } from "../takes/record.js";
-import { realRunCost } from "./_shared/video-cost.js";
+import { realRunCost, referenceVideoSeconds } from "./_shared/video-cost.js";
 import { lookupCostEstimateUpperBound } from "./output.js";
 import { ApiKeyError } from "../utils/api-key.js";
 import { videoModelFlag, videoModelSpec } from "../utils/model-lifecycle.js";
@@ -76,12 +76,32 @@ async function settle(
   const state = opts.wait
     ? await waitForVideoJob(generator, job, { timeoutMs: opts.waitTimeoutMs ?? WAIT_TIMEOUT_MS, onProgress: opts.onProgress })
     : await generator.getVideoJob(job);
-  if (opts.recordUsage && state.usage) recordUsage(state.usage);
   const outputPath =
     opts.output && state.status === "completed"
       ? await saveOutput(opts.output, await generator.downloadVideo(job, state))
       : undefined;
+  // After the download: a job left to collect later is metered when it is collected.
+  if (opts.recordUsage && state.usage) recordUsage(state.usage);
   return { state, outputPath };
+}
+
+/**
+ * Follow a job this call just submitted to its end. The provider has it, and
+ * may finish and bill it, so running out of wait time, a failed poll or a
+ * failed download is not a failed generation: the job is handed back as still
+ * processing, to be collected later instead of paid for again.
+ */
+async function collectSubmitted(
+  generator: VideoGenerator,
+  job: VideoJob,
+  opts: Omit<Parameters<typeof settle>[2], "wait" | "recordUsage">
+): Promise<{ state: VideoJobState; outputPath?: string } | { uncollected?: string }> {
+  try {
+    return await settle(generator, job, { ...opts, wait: true, recordUsage: true });
+  } catch (error) {
+    if (isProviderError(error) && error.kind === "timeout") return {};
+    return { uncollected: `The video could not be collected yet: ${error instanceof Error ? error.message : String(error)}` };
+  }
 }
 
 // ============================================================================
@@ -141,6 +161,10 @@ export interface VideoGenerateResult {
    * accepted it, so callers report the metered cost instead of an estimate.
    */
   metered?: boolean;
+  /** Why a submitted job could not be collected now, when it is not only still running. */
+  uncollected?: string;
+  /** Seconds of reference video Seedance bills with the clip, for the cost estimate. */
+  referenceVideoSec?: number | "unknown";
   error?: string;
   errorKind?: ProviderErrorKind;
   /** The take this generation recorded (see takes/take.ts). */
@@ -166,18 +190,18 @@ function videoOutcome(
     ...(status === "failed" ? { error: { message: result.error ?? "Video generation failed", ...(result.errorKind ? { kind: result.errorKind } : {}) } } : {}),
     // Providers do not bill a failed job unless they report a charge, which is
     // metered and priced instead; without one the failure cost nothing.
-    fallbackCost: status === "failed" ? () => ({ usd: 0, basis: "estimate" }) : fallback,
+    fallbackCost: status === "failed" && result.errorKind !== "unconfirmed" ? () => ({ usd: 0, basis: "estimate" }) : fallback,
   };
 }
 
-function videoFallbackCost(provider: string, options: { duration?: number; resolution?: string; ratio?: string; seedanceModel?: string; refVideos?: string[] }) {
+function videoFallbackCost(provider: string, options: { duration?: number; resolution?: string; ratio?: string; seedanceModel?: string }, referenceVideoSec?: number | "unknown") {
   return () => {
     const cost = realRunCost(provider, {
       duration: options.duration !== undefined ? String(options.duration) : undefined,
       resolution: options.resolution,
       ratio: options.ratio,
       seedanceModel: options.seedanceModel,
-      refVideos: options.refVideos,
+      referenceVideoSec,
     });
     return { usd: cost.costUsd, basis: provider === "seedance" ? ("estimate" as const) : ("upper-bound" as const) };
   };
@@ -193,6 +217,7 @@ export async function executeVideoGenerate(options: VideoGenerateOptions): Promi
     ...(options.refVideos ?? []).map((path) => ({ role: "reference-video" as const, path })),
     ...(options.refAudio ?? []).map((path) => ({ role: "reference-audio" as const, path })),
   ];
+  const referenceVideoSec = provider === "seedance" ? await referenceVideoSeconds(options.refVideos) : undefined;
   return withTake(
     options.take ?? { via: "cli", command: "generate video" },
     {
@@ -213,8 +238,11 @@ export async function executeVideoGenerate(options: VideoGenerateOptions): Promi
       },
       inputs,
     },
-    () => runVideoGenerate({ ...options, provider: provider as VideoGenerateOptions["provider"] }),
-    (result) => videoOutcome(result, provider, videoFallbackCost(provider, options)),
+    async () => ({
+      ...(await runVideoGenerate({ ...options, provider: provider as VideoGenerateOptions["provider"] })),
+      ...(referenceVideoSec !== undefined ? { referenceVideoSec } : {}),
+    }),
+    (result) => videoOutcome(result, provider, videoFallbackCost(provider, options, referenceVideoSec)),
   );
 }
 
@@ -256,21 +284,13 @@ async function runVideoGenerate(options: VideoGenerateOptions): Promise<VideoGen
     if (options.wait === false) {
       return { success: true, taskId: job.id, job, status: "processing", provider, metered };
     }
-    let settled: Awaited<ReturnType<typeof settle>>;
-    try {
-      settled = await settle(generator, job, {
-        wait: true,
-        waitTimeoutMs: options.waitTimeoutMs,
-        output: options.output,
-        onProgress: options.onProgress,
-        recordUsage: true,
-      });
-    } catch (error) {
-      // Running out of wait time is not a failure: the job may still finish.
-      if (isProviderError(error) && error.kind === "timeout") {
-        return { success: true, taskId: job.id, job, status: "processing", provider, metered };
-      }
-      throw error;
+    const settled = await collectSubmitted(generator, job, {
+      waitTimeoutMs: options.waitTimeoutMs,
+      output: options.output,
+      onProgress: options.onProgress,
+    });
+    if (!("state" in settled)) {
+      return { success: true, taskId: job.id, job, status: "processing", provider, metered, ...settled };
     }
     const { state, outputPath } = settled;
     // A provider that reports the finished job's charge was metered just now.
@@ -418,6 +438,8 @@ export interface VideoExtendResult {
   outputPath?: string;
   /** The provider reported the extension's charge, which was metered. */
   metered?: boolean;
+  /** Why a submitted job could not be collected now, when it is not only still running. */
+  uncollected?: string;
   error?: string;
   errorKind?: ProviderErrorKind;
   takeId?: string;
@@ -467,7 +489,9 @@ async function runVideoContinue(options: VideoContinueOptions): Promise<VideoExt
       from: { job: source, kind: options.continuation },
     });
     if (options.wait === false) return { success: true, taskId: job.id, job, status: "processing" };
-    const { state, outputPath } = await settle(generator, job, { wait: true, output: options.output, recordUsage: true });
+    const settled = await collectSubmitted(generator, job, { output: options.output });
+    if (!("state" in settled)) return { success: true, taskId: job.id, job, status: "processing", ...settled };
+    const { state, outputPath } = settled;
     const metered = state.usage !== undefined;
     if (state.status !== "completed") {
       return {

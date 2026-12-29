@@ -71,7 +71,9 @@ describe("a project with a character sheet", () => {
     // The sheet and the pond keyframe: what the build asked OpenAI for.
     const stills = net.requests.filter((r) => r.method === "POST" && r.host === "api.openai.com");
     expect(stills).toHaveLength(2);
-    const unit = buildImageCostUsd("openai", undefined, "1536x1024");
-    expect(plan.estimatedCostUsd).toBe(Math.ceil(stills.length * unit * 100 - 1e-6) / 100);
+    const still = { size: "1536x1024", quality: "hd" };
+    // The keyframe is made from the sheet, which is an input it pays for.
+    const usd = buildImageCostUsd("openai", still) + buildImageCostUsd("openai", { ...still, inputImages: 1 });
+    expect(plan.estimatedCostUsd).toBe(Math.ceil(usd * 100 - 1e-6) / 100);
   });
 });

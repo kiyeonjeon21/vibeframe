@@ -70,10 +70,10 @@ export interface PipelineBudget {
    * Max USD. Spent steps count their actual cost (metered provider usage
    * priced from the model catalog), or their COST_ESTIMATES upper bound when
    * nothing was metered; a step is refused when that plus its upper bound
-   * would exceed this.
+   * would exceed this. A `scene-build` step runs under what is left.
    */
   costUsd?: number;
-  /** Max total token budget (tracked when provider returns usage) */
+  /** Max LLM tokens (input plus output, as providers report them); no step starts once this is reached. */
   tokens?: number;
   /** Max number of failed steps before aborting */
   maxToolErrors?: number;
@@ -110,6 +110,8 @@ export interface StepResult {
   errorCode?: string;
   /** Provider error kind if a provider call failed (`auth`, `quota`, `rate-limit`, ...) */
   errorKind?: string;
+  /** A paid job the provider has not finished, or whose file is not fetched yet; `--resume` collects it. */
+  pendingJobId?: string;
   /** Execution time in ms */
   duration?: number;
   /**

@@ -40,11 +40,11 @@ Prices are list prices. Commands report `costUsd` as metered usage (tokens, char
 
 | Provider | Model | ID | Aliases | Status | Price | Notes |
 |---|---|---|---|---|---|---|
-| openai | **GPT Image 2.5 Sunburst** (default) | `gpt-image-2.5-sunburst` | `2.5`, `sunburst` | GA | $0.211 / image (high, 1024x1024) |  |
-| openai | GPT Image 2.5 Flare | `gpt-image-2.5-flare` | `flare`, `2.5-flare` | GA | $0.211 / image (high, 1024x1024) |  |
-| openai | GPT Image 2.6 Sunburst | `gpt-image-2.6-sunburst` | `2.6`, `2.6-sunburst` | GA | $0.211 / image (high, 1024x1024) | 2026-11-04; same token prices as 2.5 |
-| openai | GPT Image 2.6 Flare | `gpt-image-2.6-flare` | `2.6-flare` | GA | $0.211 / image (high, 1024x1024) | 2026-11-04; same token prices as 2.5 |
-| openai | GPT Image 2 | `gpt-image-2` | `2` | Deprecated, shuts down 2027-02-10; use `--model 2.6` (GPT Image 2.6 Sunburst) | $0.211 / image (high, 1024x1024) |  |
+| openai | **GPT Image 2.5 Sunburst** (default) | `gpt-image-2.5-sunburst` | `2.5`, `sunburst` | GA | $0.05268 / image (high, 1024x1024) |  |
+| openai | GPT Image 2.5 Flare | `gpt-image-2.5-flare` | `flare`, `2.5-flare` | GA | $0.05268 / image (high, 1024x1024) |  |
+| openai | GPT Image 2.6 Sunburst | `gpt-image-2.6-sunburst` | `2.6`, `2.6-sunburst` | GA | $0.05268 / image (high, 1024x1024) | 2026-11-04; low and medium use more tokens than 2.5 |
+| openai | GPT Image 2.6 Flare | `gpt-image-2.6-flare` | `2.6-flare` | GA | $0.05268 / image (high, 1024x1024) | 2026-11-04; low and medium use more tokens than 2.5 |
+| openai | GPT Image 2 | `gpt-image-2` | `2` | Deprecated, shuts down 2027-02-10; use `--model 2.6` (GPT Image 2.6 Sunburst) | $0.21072 / image (high, 1024x1024) |  |
 | gemini | Nano Banana 3 | `gemini-nano-banana-3` | `3`, `latest` | GA | $0.0336 / image (1K; 2K $0.0504, 4K $0.113) | 2026-12-08; 1K, 2K, 4K (8K not offered here); up to 14 reference images |
 | gemini | **Nano Banana 2.1** (default) | `gemini-nano-banana-2.1` | `flash`, `2.1` | GA | $0.0336 / image (1K; 2K $0.0504, 4K $0.113) | 1K, 2K, 4K; thinking defaults to medium |
 | gemini | Nano Banana 2 | `gemini-3.1-flash-image` | `3.1-flash` | Legacy | $0.067 / image (1K; 512px $0.045, 2K $0.101, 4K $0.151) | Deprecated 2026-10-06 with no shutdown date; the only Gemini image model with 512px |

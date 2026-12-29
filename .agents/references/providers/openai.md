@@ -35,8 +35,8 @@ Prices are USD per 1M input / output tokens on Standard processing unless noted.
 | `gpt-5-mini` | text+image, reasoning | **Shuts down 2026-12-11** | $0.25 / $2 | No longer used; every text call reads `defaultModel("openai", "llm")`. Alias resolves to `gpt-5-mini-2025-08-07`, which is on the deprecation list (docs) |
 | `gpt-image-2.5-sunburst` | image gen/edit | GA, newest | $8 in / $30 out (image tokens) | **In use, our default.** Quality `low`..`max`, `auto`; best for edit precision (docs) |
 | `gpt-image-2.5-flare` | image gen/edit | GA, newest | $8 / $30 (image tokens) | Fastest everyday generation (docs) |
-| `gpt-image-2.6-sunburst` / `-2.6-flare` | image gen/edit | GA 2026-11-04 | $8 / $30 (image tokens), same as 2.5 | **In use** (`--model 2.6`, `2.6-flare`). Adds SVG, animated GIF, and `complexity` (low/medium/high, default high); alias only, no dated snapshot; per-image prices not stated (docs, 2026-12-13) |
-| `gpt-image-2` | image gen/edit | **Shuts down 2027-02-10**, replacement 2.6 | $8 / $30 (image tokens) | **In use** (`--model 2`). 1024x1024: $0.006 low, $0.053 medium, $0.211 high (docs) |
+| `gpt-image-2.6-sunburst` / `-2.6-flare` | image gen/edit | GA 2026-11-04 | $8 / $30 (image tokens), same as 2.5 | **In use** (`--model 2.6`, `2.6-flare`). Adds SVG, animated GIF, and `complexity` (low/medium/high, default high); alias only, no dated snapshot; per-image prices below (docs, 2026-12-29) |
+| `gpt-image-2` | image gen/edit | **Shuts down 2027-02-10**, replacement 2.6 | $8 / $30 (image tokens) | **In use** (`--model 2`). Per-image prices below (docs) |
 | `gpt-image-1.5` | image gen/edit | **Shut down 2026-12-01** | - | Removed from the catalog 2026-12-13; absent from `/v1/models` (probe) |
 | `dall-e-3`, `dall-e-2` | image | **Shut down 2026-05-12** | - | No longer referenced. Absent from `/v1/models` (probe, docs) |
 | `gpt-4o-mini-tts` | TTS | **Snapshots shut down 2027-01-06** | $0.60 text in, $12 audio out | No longer used; removed 2026-12-29 (docs) |
@@ -73,6 +73,16 @@ Prices are USD per 1M input / output tokens on Standard processing unless noted.
   `xhigh` and `max` quality exist only on the 2.5 models; earlier models stop at `high` (docs).
   `input_fidelity` must be omitted for `gpt-image-2` (docs).
   Transparent backgrounds need `background: "transparent"` with `png` or `webp` output (docs).
+- **A wide or tall image costs less than a square one** at the same quality (docs, 2026-12-29).
+  Output price per image, square 1024x1024 / 1536x1024 or 1024x1536:
+
+  | Model | low | medium | high |
+  | --- | --- | --- | --- |
+  | `gpt-image-2.5-*` | $0.00588 / $0.00474 | $0.01317 / $0.01029 | $0.05268 / $0.04116 |
+  | `gpt-image-2.6-*` | $0.02472 / $0.01992 | $0.04347 / $0.03396 | $0.05268 / $0.04116 |
+  | `gpt-image-2` | $0.00588 / $0.00474 | $0.05268 / $0.04116 | $0.21072 / $0.16464 |
+
+  Images sent to an edit are billed as input tokens on top; we add an allowance of $0.055 for each one.
 - **Image pricing is token based**, so per-image cost varies by size and quality; Responses-only cached input rates do not apply to `/images/edits` (docs).
 - **TTS has no `/audio/speech` successor.** The named replacement for every TTS model, `gpt-realtime-2.1-mini`, lists `v1/audio/speech` as not supported (docs).
 - **Word timestamps are Whisper-only.** The transcription guide says to use `whisper-1` for word or segment timestamps, `timestamp_granularities` requires `verbose_json`, and `gpt-4o-transcribe`/`-mini` accept only `json` (docs).

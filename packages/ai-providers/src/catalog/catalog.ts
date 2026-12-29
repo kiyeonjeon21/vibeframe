@@ -38,6 +38,8 @@ export interface ModelPrice {
    * priced at that size's rate.
    */
   bySize?: Readonly<Record<string, number>>;
+  /** Per-image prices by quality, for a square (1024x1024) and a 3:2 or 2:3 output; `usd` is the highest one offered. */
+  byQuality?: Readonly<Record<"low" | "medium" | "high", { square: number; wide: number }>>;
   /** What each option adds to `usd`, for models that charge for them; an option not listed is one the model does not have. */
   addOns?: { rig?: number; detail?: number };
   /** USD per 1M output tokens, for token-priced models. Thinking and reasoning tokens bill as output. */
@@ -52,6 +54,27 @@ export interface ModelPrice {
   until?: string;
   then?: { usd: number; outputUsd?: number };
 }
+
+/** GPT Image list prices per image, inputs excluded (OpenAI image generation guide, 2026-12-29). */
+const GPT_IMAGE_HIGH = { square: 0.05268, wide: 0.04116 };
+const GPT_IMAGE_25_PRICE: ModelPrice = {
+  usd: 0.05268,
+  per: "image",
+  basis: "high, 1024x1024",
+  byQuality: { low: { square: 0.00588, wide: 0.00474 }, medium: { square: 0.01317, wide: 0.01029 }, high: GPT_IMAGE_HIGH },
+};
+const GPT_IMAGE_26_PRICE: ModelPrice = {
+  usd: 0.05268,
+  per: "image",
+  basis: "high, 1024x1024",
+  byQuality: { low: { square: 0.02472, wide: 0.01992 }, medium: { square: 0.04347, wide: 0.03396 }, high: GPT_IMAGE_HIGH },
+};
+const GPT_IMAGE_2_PRICE: ModelPrice = {
+  usd: 0.21072,
+  per: "image",
+  basis: "high, 1024x1024",
+  byQuality: { low: { square: 0.00588, wide: 0.00474 }, medium: { square: 0.05268, wide: 0.04116 }, high: { square: 0.21072, wide: 0.16464 } },
+};
 
 export interface ModelSpec {
   /** The ID sent to the provider API. */
@@ -113,11 +136,11 @@ export const MODEL_CATALOG: readonly ModelSpec[] = [
   { id: "gemini-2.5-pro", provider: "gemini", kind: "llm", label: "Gemini 2.5 Pro", aliases: ["pro-2.5", "2.5-pro"], status: "legacy" },
 
   // ── Images ────────────────────────────────────────────────────────────
-  { id: "gpt-image-2.5-sunburst", provider: "openai", kind: "image", label: "GPT Image 2.5 Sunburst", aliases: ["2.5", "sunburst"], default: true, status: "ga", price: { usd: 0.211, per: "image", basis: "high, 1024x1024" } },
-  { id: "gpt-image-2.5-flare", provider: "openai", kind: "image", label: "GPT Image 2.5 Flare", aliases: ["flare", "2.5-flare"], status: "ga", price: { usd: 0.211, per: "image", basis: "high, 1024x1024" } },
-  { id: "gpt-image-2.6-sunburst", provider: "openai", kind: "image", label: "GPT Image 2.6 Sunburst", aliases: ["2.6", "2.6-sunburst"], status: "ga", price: { usd: 0.211, per: "image", basis: "high, 1024x1024" }, note: "2026-11-04; same token prices as 2.5" },
-  { id: "gpt-image-2.6-flare", provider: "openai", kind: "image", label: "GPT Image 2.6 Flare", aliases: ["2.6-flare"], status: "ga", price: { usd: 0.211, per: "image", basis: "high, 1024x1024" }, note: "2026-11-04; same token prices as 2.5" },
-  { id: "gpt-image-2", provider: "openai", kind: "image", label: "GPT Image 2", aliases: ["2"], status: "deprecated", shutdown: "2027-02-10", replacement: "`--model 2.6` (GPT Image 2.6 Sunburst)", price: { usd: 0.211, per: "image", basis: "high, 1024x1024" } },
+  { id: "gpt-image-2.5-sunburst", provider: "openai", kind: "image", label: "GPT Image 2.5 Sunburst", aliases: ["2.5", "sunburst"], default: true, status: "ga", price: GPT_IMAGE_25_PRICE },
+  { id: "gpt-image-2.5-flare", provider: "openai", kind: "image", label: "GPT Image 2.5 Flare", aliases: ["flare", "2.5-flare"], status: "ga", price: GPT_IMAGE_25_PRICE },
+  { id: "gpt-image-2.6-sunburst", provider: "openai", kind: "image", label: "GPT Image 2.6 Sunburst", aliases: ["2.6", "2.6-sunburst"], status: "ga", price: GPT_IMAGE_26_PRICE, note: "2026-11-04; low and medium use more tokens than 2.5" },
+  { id: "gpt-image-2.6-flare", provider: "openai", kind: "image", label: "GPT Image 2.6 Flare", aliases: ["2.6-flare"], status: "ga", price: GPT_IMAGE_26_PRICE, note: "2026-11-04; low and medium use more tokens than 2.5" },
+  { id: "gpt-image-2", provider: "openai", kind: "image", label: "GPT Image 2", aliases: ["2"], status: "deprecated", shutdown: "2027-02-10", replacement: "`--model 2.6` (GPT Image 2.6 Sunburst)", price: GPT_IMAGE_2_PRICE },
   { id: "gemini-nano-banana-3", provider: "gemini", kind: "image", label: "Nano Banana 3", aliases: ["3", "latest"], status: "ga", price: { usd: 0.0336, per: "image", basis: "1K", bySize: { "1K": 0.0336, "2K": 0.0504, "4K": 0.113 } }, note: "2026-12-08; 1K, 2K, 4K (8K not offered here); up to 14 reference images" },
   { id: "gemini-nano-banana-2.1", provider: "gemini", kind: "image", label: "Nano Banana 2.1", aliases: ["flash", "2.1"], default: true, status: "ga", price: { usd: 0.0336, per: "image", basis: "1K", bySize: { "1K": 0.0336, "2K": 0.0504, "4K": 0.113 } }, note: "1K, 2K, 4K; thinking defaults to medium" },
   { id: "gemini-3.1-flash-image", provider: "gemini", kind: "image", label: "Nano Banana 2", aliases: ["3.1-flash"], status: "legacy", replacement: "`--model flash` (Nano Banana 2.1)", price: { usd: 0.067, per: "image", basis: "1K", bySize: { "512px": 0.045, "1K": 0.067, "2K": 0.101, "4K": 0.151 } }, note: "Deprecated 2026-10-06 with no shutdown date; the only Gemini image model with 512px" },

@@ -115,7 +115,7 @@ Examples:
       };
 
       if (options.dryRun) {
-        const estimate = estimateImageCostUsd(provider, options.model, count, options.resolution, options.size);
+        const estimate = estimateImageCostUsd({ provider, model: options.model, count, resolution: options.resolution, size: options.size, quality: options.quality });
         if (!(await hasConfiguredApiKey(IMAGE_PROVIDER_ENV[provider], options.apiKey))) {
           lifecycleWarnings.push(
             `${IMAGE_PROVIDER_ENV[provider]} is not set; the real run will fail until it is (vibe setup).`
@@ -154,7 +154,7 @@ Examples:
       }
 
       const modelId = result.model ?? modelSpec.id;
-      const cost = estimateImageCostUsd(provider, options.model, result.images.length, options.resolution, options.size);
+      const cost = estimateImageCostUsd({ provider, model: options.model, count: result.images.length, resolution: options.resolution, size: options.size, quality: options.quality });
       if (isJsonMode()) {
         outputSuccess({
           command: "generate image",
