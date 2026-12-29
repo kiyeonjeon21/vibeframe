@@ -1,12 +1,12 @@
 /** The Whisper program in a real child process and a real worker thread, with a stand-in for transformers.js. */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { openWhisperEngine } from "./whisper-engine.js";
+import { findTransformers, isInsideFolder, openWhisperEngine } from "./whisper-engine.js";
 
 const FAKE_TRANSFORMERS = `
 export const env = { backends: { onnx: { wasm: {} } } };
@@ -36,6 +36,43 @@ beforeAll(() => {
   entry = pathToFileURL(join(dir, "transformers.mjs")).href;
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("isInsideFolder", () => {
+  it("compares folders, not spellings, on Windows", () => {
+    // As Claude Desktop fills in "${__dirname}/server/kokoro-runtime".
+    const folder = "C:\\Users\\k\\AppData\\Claude Extensions\\vibeframe/server/kokoro-runtime";
+    const file = "C:\\Users\\k\\AppData\\Claude Extensions\\vibeframe\\server\\kokoro-runtime\\node_modules\\t.js";
+    expect(isInsideFolder(folder, file, win32)).toBe(true);
+    expect(isInsideFolder(folder.toLowerCase(), file, win32)).toBe(true);
+    expect(isInsideFolder(folder, "C:\\Users\\k\\node_modules\\t.js", win32)).toBe(false);
+    expect(isInsideFolder(folder, "D:\\node_modules\\t.js", win32)).toBe(false);
+  });
+
+  it("does not take a longer name for a folder inside", () => {
+    expect(isInsideFolder("/ext/runtime", "/ext/runtime/a.js", posix)).toBe(true);
+    expect(isInsideFolder("/ext/runtime/", "/ext/runtime/..a/b.js", posix)).toBe(true);
+    expect(isInsideFolder("/ext/runtime", "/ext/runtime-old/a.js", posix)).toBe(false);
+    expect(isInsideFolder("/ext/runtime", "/ext/runtime", posix)).toBe(false);
+  });
+});
+
+describe("findTransformers", () => {
+  it("uses the extension's WASM files when its folder is reached through a link", () => {
+    const real = join(dir, "real-runtime");
+    for (const name of ["kokoro-js", "@huggingface/transformers"]) {
+      mkdirSync(join(real, "node_modules", name), { recursive: true });
+      writeFileSync(join(real, "node_modules", name, "package.json"), JSON.stringify({ name, main: "index.js" }));
+      writeFileSync(join(real, "node_modules", name, "index.js"), "");
+    }
+    const link = join(dir, "linked-runtime");
+    symlinkSync(real, link, "junction");
+
+    const found = findTransformers(link, [join(link, "package.json")]);
+    expect(found.entry).toBe(pathToFileURL(join(realpathSync(real), "node_modules/@huggingface/transformers/index.js")).href);
+    expect(found.wasmPaths).toBe(pathToFileURL(join(link, "node_modules/onnxruntime-web/dist/")).href);
+    expect(findTransformers(undefined, [join(link, "package.json")]).wasmPaths).toBeUndefined();
+  });
+});
 
 describe.each(["child process", "worker thread"])("openWhisperEngine in a %s", (where) => {
   // Under Electron there is no Node to spawn, so a worker runs it.

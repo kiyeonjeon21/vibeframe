@@ -46,26 +46,31 @@ async function loadEngine(options: TranscriptionOptions): Promise<WhisperEngine>
   return enginePromise;
 }
 
-/**
- * Drop what Whisper writes for sounds that are not speech: "[BLANK_AUDIO]",
- * "(wind blowing)", music notes. A tag can span several chunks.
- */
-export function withoutSoundTags(chunks: readonly WhisperChunk[]): WhisperChunk[] {
+/** Drop each run of whole chunks that together read `open`...`close`, such as " [BLANK" "_AUDIO]". */
+function withoutBracketed(chunks: readonly WhisperChunk[], open: string, close: string): WhisperChunk[] {
   const kept: WhisperChunk[] = [];
   for (let i = 0; i < chunks.length; i++) {
-    const text = chunks[i].text.trim();
-    const close = text.startsWith("[") ? "]" : text.startsWith("(") ? ")" : undefined;
-    if (close) {
+    if (chunks[i].text.trim().startsWith(open)) {
       const end = chunks.findIndex((chunk, j) => j >= i && chunk.text.includes(close));
-      if (end >= 0) {
+      if (end >= 0 && chunks[end].text.trim().endsWith(close)) {
         i = end;
         continue;
       }
     }
-    if (/^[♪♫\s]*$/.test(text)) continue;
     kept.push(chunks[i]);
   }
   return kept;
+}
+
+/**
+ * Drop what Whisper writes for sounds that are not speech: music notes,
+ * "[BLANK_AUDIO]", and "(wind blowing)" when nothing else was heard. Next to
+ * words, round brackets may be something that was said, and a sound name too
+ * many in a caption is better than a lost sentence, so they stay.
+ */
+export function withoutSoundTags(chunks: readonly WhisperChunk[]): WhisperChunk[] {
+  const kept = withoutBracketed(chunks, "[", "]").filter(({ text }) => !/^[♪♫\s]*$/.test(text));
+  return withoutBracketed(kept, "(", ")").length > 0 ? kept : [];
 }
 
 /** Words with the spaces between them, as the shared segment builder reads them. */

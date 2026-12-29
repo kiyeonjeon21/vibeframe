@@ -1,5 +1,6 @@
+import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, sep } from "node:path";
+import nodePath, { join, sep, type PlatformPath } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { modelDirName, modelRoot } from "../local-model/model-files.js";
@@ -98,13 +99,31 @@ interface TransformersRuntime {
 }
 
 /**
+ * Whether `file` is somewhere in `folder`. The two may be spelled
+ * differently: with a symbolic link on the way, or on Windows with other
+ * slashes, as Claude Desktop writes the extension's folder.
+ */
+export function isInsideFolder(folder: string, file: string, path: PlatformPath = nodePath): boolean {
+  const real = (name: string) => {
+    try {
+      return realpathSync.native(name);
+    } catch {
+      return name;
+    }
+  };
+  const way = path.relative(real(folder), real(file));
+  return way !== "" && way !== ".." && !way.startsWith(".." + path.sep) && !path.isAbsolute(way);
+}
+
+/**
  * Find transformers.js: the copy kokoro-js brings, from this install, then
  * the workspace's, then the WASM build inside the Claude Desktop extension
  * (`VIBE_KOKORO_RUNTIME`).
  */
-function findTransformers(): TransformersRuntime {
-  const bundled = process.env.VIBE_KOKORO_RUNTIME?.trim();
-  const origins = [import.meta.url, join(process.cwd(), "package.json"), ...(bundled ? [join(bundled, "package.json")] : [])];
+export function findTransformers(
+  bundled = process.env.VIBE_KOKORO_RUNTIME?.trim(),
+  origins = [import.meta.url, join(process.cwd(), "package.json"), ...(bundled ? [join(bundled, "package.json")] : [])]
+): TransformersRuntime {
   for (const origin of origins) {
     let path: string;
     try {
@@ -114,7 +133,7 @@ function findTransformers(): TransformersRuntime {
       continue;
     }
     const entry = pathToFileURL(path).href;
-    if (!bundled || !path.startsWith(bundled + sep)) return { entry };
+    if (!bundled || !isInsideFolder(bundled, path)) return { entry };
     return {
       entry,
       wasmPaths: pathToFileURL(join(bundled, "node_modules", "onnxruntime-web", "dist") + sep).href,
