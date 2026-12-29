@@ -18,12 +18,12 @@ import {
   KOKORO_MAX_CHUNK_CHARS,
   KokoroProvider,
   __setKokoroFactoryForTests,
-  encodeFloatWav,
   splitForKokoro,
   loadBundledKokoroRuntime,
   loadKokoroFromWorkspace,
   mapKokoroImportError,
 } from "./KokoroProvider.js";
+import { encodeFloatWav } from "./wav.js";
 
 function fakeWav(): ArrayBuffer {
   // Minimal WAV header followed by 16 bytes of payload — content is irrelevant

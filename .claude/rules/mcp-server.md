@@ -29,7 +29,7 @@ Config file locations:
 **External deps** (NOT bundled — must be declared in `dependencies` or `peerDependencies`):
 - `@modelcontextprotocol/sdk`, `zod` — MCP protocol; host controls version
 - `@anthropic-ai/sdk`, `@google/generative-ai`, `openai` — optional AI SDKs via `peerDependencies`
-- `kokoro-js` — `optionalDependencies`; transitively provides `@huggingface/transformers`, `onnxruntime-node`, `sharp` (native `.node` binaries can't be bundled). Loaded via dynamic import only when local kokoro TTS runs.
+- `kokoro-js` — `optionalDependencies`; transitively provides `@huggingface/transformers`, `onnxruntime-node`, `sharp` (native `.node` binaries can't be bundled). Loaded only when local kokoro TTS runs, in a child process (`packages/ai-providers/src/kokoro/child-process.ts`).
 
 **Runtime artifacts copied next to the bundle by `build.js`:** `hyperframe.manifest.json` + `hyperframe.runtime.iife.js` (the bundled `@hyperframes/producer` resolves its verified runtime as siblings of its module file — without these every render fails with "Missing manifest").
 

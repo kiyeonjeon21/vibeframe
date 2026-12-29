@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import type {
   AICapability,
   AIProvider,
@@ -9,6 +11,9 @@ import { ProviderError } from "../shared/errors.js";
 import { splitSpeechText } from "../speech/split-text.js";
 import { recordUsage } from "../usage/meter.js";
 import { resolveCatalogModel } from "../video/models.js";
+import { openKokoroChild } from "./child-process.js";
+import type { KokoroFactory, KokoroModel } from "./runtime-types.js";
+import { encodeFloatWav } from "./wav.js";
 
 /**
  * Default voice for Kokoro. American English, "A" overall grade in the
@@ -60,18 +65,6 @@ export interface KokoroLoadEvent {
 }
 
 /**
- * Internal contract for the Kokoro model instance — narrowed to what we use
- * so the provider stays unit-testable without pulling the full transformers.js
- * type graph into the dependency surface.
- */
-interface KokoroModel {
-  generate(
-    text: string,
-    options: { voice?: string; speed?: number },
-  ): Promise<{ toWav(): ArrayBuffer; audio?: Float32Array; sampling_rate?: number }>;
-}
-
-/**
  * `generate()` silently truncates its input at about 510 tokens (roughly 25
  * seconds of speech), so long narration is synthesised in sentence-sized
  * chunks and joined. kokoro-js's own `stream()` is not used: given a string,
@@ -84,45 +77,11 @@ export function splitForKokoro(text: string, maxChars = KOKORO_MAX_CHUNK_CHARS):
   return splitSpeechText(text, maxChars);
 }
 
-/** Encode mono float samples as a 32-bit float WAV, the format kokoro-js writes. */
-export function encodeFloatWav(samples: Float32Array, sampleRate: number): Buffer {
-  const dataBytes = samples.length * 4;
-  const buffer = Buffer.alloc(44 + dataBytes);
-  buffer.write("RIFF", 0, "ascii");
-  buffer.writeUInt32LE(36 + dataBytes, 4);
-  buffer.write("WAVE", 8, "ascii");
-  buffer.write("fmt ", 12, "ascii");
-  buffer.writeUInt32LE(16, 16);
-  buffer.writeUInt16LE(3, 20); // IEEE float
-  buffer.writeUInt16LE(1, 22); // mono
-  buffer.writeUInt32LE(sampleRate, 24);
-  buffer.writeUInt32LE(sampleRate * 4, 28);
-  buffer.writeUInt16LE(4, 32);
-  buffer.writeUInt16LE(32, 34);
-  buffer.write("data", 36, "ascii");
-  buffer.writeUInt32LE(dataBytes, 40);
-  Buffer.from(samples.buffer, samples.byteOffset, dataBytes).copy(buffer, 44);
-  return buffer;
-}
-
-interface KokoroLoadOptions {
-  dtype?: "fp32" | "fp16" | "q8" | "q4" | "q4f16";
-  device?: "wasm" | "webgpu" | "cpu" | null;
-  progress_callback?: (event: unknown) => void;
-}
-
-interface KokoroFactory {
-  from_pretrained(
-    modelId: string,
-    options?: KokoroLoadOptions,
-  ): Promise<KokoroModel>;
-}
-
 /**
  * Where the kokoro-js import came from. The `device` is "cpu" for every
- * source: npm/workspace installs execute on onnxruntime-node (native), and
- * the extension-bundled runtime's patched transformers build maps the same
- * "cpu" device onto onnxruntime-web's WASM engine.
+ * source: npm/workspace installs execute on onnxruntime-node (native, in a
+ * child process), and the extension-bundled runtime's patched transformers
+ * build maps the same "cpu" device onto onnxruntime-web's WASM engine.
  */
 interface KokoroRuntime {
   factory: KokoroFactory;
@@ -142,19 +101,38 @@ export function __setKokoroFactoryForTests(factory: KokoroFactory | null): void 
 
 async function loadKokoroRuntime(): Promise<KokoroRuntime> {
   if (factoryOverride) return { factory: factoryOverride, device: "cpu" };
-  // Dynamic import keeps the heavy `kokoro-js` graph (transformers.js +
-  // onnxruntime-node, ~150MB combined) out of cold-path requires. Anything
-  // that doesn't actually call `synthesize` pays zero cost.
+  // Nothing of the heavy `kokoro-js` graph (transformers.js + onnxruntime-node,
+  // ~150MB combined) is touched before the first `synthesize`.
   try {
-    const mod = (await import("kokoro-js")) as unknown as { KokoroTTS: KokoroFactory };
-    return { factory: mod.KokoroTTS, device: "cpu" };
+    const entry = pathToFileURL(createRequire(import.meta.url).resolve("kokoro-js")).href;
+    return { factory: await openNativeKokoro(entry), device: "cpu" };
   } catch (err) {
-    const workspace = await loadKokoroFromWorkspace();
+    const workspace = await loadKokoroFromWorkspace(process.cwd(), openNativeKokoro).catch(() => null);
     if (workspace) return { factory: workspace, device: "cpu" };
     const bundled = await loadBundledKokoroRuntime();
     if (bundled) return bundled;
     throw mapKokoroImportError(err);
   }
+}
+
+/**
+ * Load a kokoro-js that runs on onnxruntime-node, in a child process (see
+ * child-process.ts). Under Electron (the Claude Desktop extension host)
+ * `process.execPath` is the app itself and not a Node to spawn, so there it
+ * loads in this process.
+ */
+function openNativeKokoro(entryUrl: string): Promise<KokoroFactory> {
+  if (process.versions.electron) return importKokoro(entryUrl);
+  return openKokoroChild(entryUrl, () => {
+    // The model died with its process; the next call loads a new one.
+    modelPromise = null;
+  });
+}
+
+async function importKokoro(entryUrl: string): Promise<KokoroFactory> {
+  const mod = (await import(entryUrl)) as { KokoroTTS?: KokoroFactory };
+  if (!mod.KokoroTTS) throw new Error(`${entryUrl} has no KokoroTTS export`);
+  return mod.KokoroTTS;
 }
 
 /**
@@ -169,12 +147,12 @@ async function loadKokoroRuntime(): Promise<KokoroRuntime> {
  * the repo (kokoro-js is installed), so the fallback is exercised directly.
  */
 export async function loadKokoroFromWorkspace(
-  baseDir = process.cwd()
+  baseDir = process.cwd(),
+  open: (entryUrl: string) => Promise<KokoroFactory> = importKokoro
 ): Promise<KokoroFactory | null> {
   try {
     const { readFile } = await import("node:fs/promises");
     const { join, resolve } = await import("node:path");
-    const { pathToFileURL } = await import("node:url");
     const pkgDir = resolve(baseDir, "node_modules", "kokoro-js");
     const pkg = JSON.parse(await readFile(join(pkgDir, "package.json"), "utf-8")) as {
       exports?: { node?: { import?: string }; default?: string };
@@ -184,10 +162,7 @@ export async function loadKokoroFromWorkspace(
     const entry =
       pkg.exports?.node?.import ?? pkg.exports?.default ?? pkg.module ?? pkg.main;
     if (!entry) return null;
-    const mod = (await import(pathToFileURL(join(pkgDir, entry)).href)) as unknown as {
-      KokoroTTS: KokoroFactory;
-    };
-    return mod.KokoroTTS ?? null;
+    return await open(pathToFileURL(join(pkgDir, entry)).href);
   } catch {
     return null;
   }
@@ -220,7 +195,6 @@ export async function loadBundledKokoroRuntime(
   try {
     const { readFile, writeFile, mkdir } = await import("node:fs/promises");
     const { join, resolve } = await import("node:path");
-    const { pathToFileURL } = await import("node:url");
     const { homedir } = await import("node:os");
 
     const transformersDir = resolve(base, "node_modules", "@huggingface", "transformers");

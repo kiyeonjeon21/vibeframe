@@ -49,7 +49,7 @@ import { budgetCommand } from "./commands/budget.js";
 import { workflowCommand } from "./commands/workflow.js";
 import { ApiKeyError } from "./utils/api-key.js";
 import { isFirstRun, showFirstRunBanner, markBannerShown } from "./utils/first-run.js";
-import { exitWithError, failureFromError, isJsonMode, isQuietMode, usageError } from "./commands/output.js";
+import { exitWithError, failureFromError, generalError, isJsonMode, isQuietMode, usageError } from "./commands/output.js";
 import { isProviderError } from "@vibeframe/ai-providers";
 import { InputError } from "./commands/validate.js";
 import { reserveStdout } from "./utils/stdout-guard.js";
@@ -455,6 +455,12 @@ if (process.argv.length <= 2) {
       // instead of a stack trace.
       if (err instanceof ApiKeyError || err instanceof InputError || isProviderError(err)) {
         exitWithError(failureFromError(err));
+      }
+      // A file that cannot be read or written is the user's to fix, so a stack
+      // trace says nothing more. JSON mode always gets the error envelope; any
+      // other unexpected error keeps its stack for a human to report.
+      if (isJsonMode() || (err instanceof Error && "syscall" in err)) {
+        exitWithError(generalError(err instanceof Error ? err.message : String(err)));
       }
       throw err;
     }

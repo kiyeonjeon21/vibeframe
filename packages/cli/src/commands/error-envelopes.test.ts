@@ -26,8 +26,9 @@
 
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { execSync } from "child_process";
-import { rmSync } from "node:fs";
-import { resolve, dirname } from "path";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -229,5 +230,24 @@ describe("structured error envelope — catch-all code", () => {
     expect(env.exitCode).toBe(1);
     expect(typeof env.error).toBe("string");
     expect(env).not.toHaveProperty("hint");
+  });
+
+  // An error no command catches (here a file that cannot be read) used to
+  // leave a Node stack trace on stderr instead of the envelope.
+  it("plan - wraps an uncaught file error as ERROR(1), with nothing else on stderr", () => {
+    const project = mkdtempSync(join(tmpdir(), "vibe-uncaught-"));
+    try {
+      mkdirSync(join(project, "STORYBOARD.md"));
+      const res = runCliExpectError(`plan ${project} --json`);
+      expect(res.status).toBe(1);
+      expect(JSON.parse(res.stderr)).toMatchObject({
+        success: false,
+        code: "ERROR",
+        exitCode: 1,
+        error: expect.stringContaining("EISDIR"),
+      });
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
   });
 });

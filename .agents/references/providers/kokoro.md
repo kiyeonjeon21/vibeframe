@@ -11,7 +11,7 @@ models_recommended: []
 # Kokoro
 
 VibeFrame uses Kokoro-82M as the free, local narration voice: `--tts kokoro`, and the `--tts auto` fallback when neither `ELEVENLABS_API_KEY` nor `GOOGLE_API_KEY` is set.
-It runs in-process through the `kokoro-js` npm package (transformers.js + onnxruntime-node), with no API key and no network after the first model download.
+It runs locally through the `kokoro-js` npm package (transformers.js + onnxruntime-node) in a child process, with no API key and no network after the first model download.
 
 ## Models
 
@@ -43,6 +43,11 @@ Local library, no HTTP API.
 
 ## Gotchas
 
+- **A process that loaded the native engine must not call `process.exit()`.**
+  With `onnxruntime-node` 1.21.0 on macOS it aborts with exit code 134 (`mutex lock failed`), also after an uncaught error and also after `dispose()`; only a natural end is clean (probe, 2026-12-29).
+  In a worker thread it still aborts when the process exits during an inference (probe), so `child-process.ts` runs it in a child process.
+- `phonemizer` 1.2.1 installs process-wide `uncaughtException` and `unhandledRejection` handlers that rethrow, which prints its 1.3 MB one-line source above the error (probe, 2026-12-29).
+  The child process contains this too.
 - **`generate()` silently truncates long text.**
   It tokenizes with `truncation: true` and the style vector is indexed at most at 509 tokens (probe of package source).
   A 1,247-character input produced only 26.4 s of audio, about a third of the expected length, with no error (probe).
@@ -62,11 +67,12 @@ Local library, no HTTP API.
 ## In our code
 
 - `packages/ai-providers/src/kokoro/KokoroProvider.ts`
-  - L11 `KOKORO_DEFAULT_VOICE = "af_heart"`, L18 `KOKORO_MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX"`.
-  - L117-131 `loadKokoroRuntime`: dynamic `import("kokoro-js")` at L123, then workspace and bundled MCPB fallbacks.
-  - L190 reads `VIBE_KOKORO_RUNTIME` (MCPB bundled runtime dir).
-  - L276-290 `loadModel`: L280 reads `VIBE_ONNX_DEVICE` (`cpu` or `wasm`), L282-283 `from_pretrained(..., {dtype: "q8"})`, cached as a module singleton.
+  - `KOKORO_DEFAULT_VOICE`, `KOKORO_VOICES`, and `KOKORO_MODEL_ID` (from the catalog).
+  - `loadKokoroRuntime`: the installed `kokoro-js`, then the workspace's, then the bundled MCPB runtime (`VIBE_KOKORO_RUNTIME`).
+  - `openNativeKokoro`: the first two run in a child process; under Electron, and for the bundled WASM runtime, the model loads in this process.
+  - `loadModel`: reads `VIBE_ONNX_DEVICE` (`cpu` or `wasm`), loads `q8`, cached as a module singleton that is dropped when the child dies.
   - `synthesize` (the speech contract): splits long text into sentence chunks (`splitForKokoro`), one `model.generate` call per chunk, returns WAV.
+- `packages/ai-providers/src/kokoro/child-process.ts`: the child's program and the calls to it.
 - `packages/cli/src/commands/_shared/tts-resolve.ts` L14 (doc), L82-91 auto order, L131-142 `buildKokoro`.
 - `packages/cli/src/commands/scene.ts` L480, L696: `--voice` help names Kokoro IDs.
 - Dependency `"kokoro-js": "^1.2.1"` in `packages/ai-providers/package.json` L64, `packages/cli/package.json` L95, `packages/mcp-server/package.json` L56.
