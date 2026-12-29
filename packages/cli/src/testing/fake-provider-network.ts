@@ -8,6 +8,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 
+import type { WhisperEngine } from "@vibeframe/ai-providers";
 import {
   FAKE_MP3,
   FAKE_MP4,
@@ -48,27 +49,35 @@ export const FAKE_SCRIBE_TRANSCRIPT = {
   }),
 };
 
-/** A Whisper (`POST /v1/audio/transcriptions`, verbose_json) reply for the same speech. */
-export const FAKE_WHISPER_TRANSCRIPT = {
-  text: "Um, so the paper boat drifts. It floats away.",
-  language: "english",
-  duration: 4.2,
-  segments: [
-    { id: 0, start: 0, end: 2.0, text: " Um, so the paper boat drifts." },
-    { id: 1, start: 2.6, end: 3.7, text: " It floats away." },
-  ],
-  words: [
-    { word: "Um", start: 0.0, end: 0.3 },
-    { word: "so", start: 0.4, end: 0.6 },
-    { word: "the", start: 0.65, end: 0.8 },
-    { word: "paper", start: 0.85, end: 1.2 },
-    { word: "boat", start: 1.25, end: 1.5 },
-    { word: "drifts", start: 1.55, end: 2.0 },
-    { word: "It", start: 2.6, end: 2.75 },
-    { word: "floats", start: 2.8, end: 3.2 },
-    { word: "away", start: 3.25, end: 3.7 },
-  ],
+/** Stands in for local Whisper: the same speech, as Whisper times it (a word with the space before it). */
+export const fakeWhisperEngine: WhisperEngine = {
+  listen: async () => ({ language: "en", languageProbability: 0.97, noSpeechProbability: 0.01 }),
+  transcribe: async () =>
+    FAKE_SCRIBE_TRANSCRIPT.words
+      .filter((token) => token.type === "word")
+      .map(({ text, start, end }) => ({ text: ` ${text}`, start: Number(start), end: Number(end) })),
 };
+
+/** 4.2 seconds of a steady tone as a real WAV, for code that decodes the audio. */
+export const FAKE_SPEECH_WAV: Buffer = (() => {
+  const sampleRate = 16_000;
+  const samples = Math.round(4.2 * sampleRate);
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write("RIFF", 0, "latin1");
+  wav.writeUInt32LE(36 + samples * 2, 4);
+  wav.write("WAVEfmt ", 8, "latin1");
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); // integer PCM
+  wav.writeUInt16LE(1, 22); // mono
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36, "latin1");
+  wav.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++) wav.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 440 * i) / sampleRate)), 44 + i * 2);
+  return wav;
+})();
 
 /** What a fake Runway task reports it charged, in credits (1 credit = $0.01); deliberately not a list price. */
 export const FAKE_RUNWAY_CREDITS = 73;
@@ -108,7 +117,7 @@ export function falRigResult(): Record<string, unknown> {
 /**
  * Default happy-path routes for the providers a project build uses:
  * ElevenLabs (narration, music, Scribe transcription), Gemini narration
- * and images, OpenAI images and Whisper transcription, Grok images, ImgBB
+ * and images, OpenAI images, Grok images, ImgBB
  * uploads, fal (Seedance queue protocol and storage uploads), Runway and
  * Kling (both Kling API generations: submit and polling), and a CDN for
  * media downloads.
@@ -128,7 +137,6 @@ export function createFakeProviderNetwork(): FakeProviderNetwork {
     .on("POST", "api.elevenlabs.io", /^\/v1\/music/, () => bytesResponse(FAKE_MP3, "audio/mpeg"))
     .on("POST", "api.elevenlabs.io", /^\/v1\/sound-generation$/, () => bytesResponse(FAKE_MP3, "audio/mpeg"))
     .on("POST", "api.elevenlabs.io", /^\/v1\/speech-to-text$/, () => jsonResponse(FAKE_SCRIBE_TRANSCRIPT))
-    .on("POST", "api.openai.com", /^\/v1\/audio\/transcriptions$/, () => jsonResponse(FAKE_WHISPER_TRANSCRIPT))
     // Gemini TTS; other Interactions requests (Omni video) need their own route.
     .on("POST", "generativelanguage.googleapis.com", /^\/v1beta\/interactions$/, (req) => {
       const format = (req.body as { response_format?: { type?: string } } | undefined)?.response_format;

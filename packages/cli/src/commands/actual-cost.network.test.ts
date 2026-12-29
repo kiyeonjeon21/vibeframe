@@ -6,14 +6,15 @@
  * pipeline budget.
  */
 
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { findModel, type ModelPrice } from "@vibeframe/ai-providers";
+import { __setWhisperEngineForTests, findModel, type ModelPrice } from "@vibeframe/ai-providers";
 
-import { createFakeProviderNetwork, type FakeProviderNetwork } from "../testing/fake-provider-network.js";
+import { FAKE_SPEECH_WAV, createFakeProviderNetwork, fakeWhisperEngine, type FakeProviderNetwork } from "../testing/fake-provider-network.js";
 import { manifest } from "../tools/manifest/index.js";
 import { buildMcpDispatcher } from "../tools/adapters/mcp.js";
 import { executePipeline } from "../pipeline/executor.js";
@@ -23,6 +24,8 @@ import { registerMusicCommand } from "./generate/music.js";
 import { registerSoundEffectCommand } from "./generate/sound-effect.js";
 import { registerNarrationCommand } from "./generate/speech.js";
 import { lookupCostEstimateUpperBound } from "./output.js";
+
+const hasFfmpeg = spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).status === 0;
 
 let dir: string;
 let net: FakeProviderNetwork;
@@ -148,12 +151,16 @@ describe("vibe audio transcribe", () => {
     expect(result).not.toHaveProperty("costEstimated");
   });
 
-  it("-p openai: Whisper's reported duration x the per-minute price", async () => {
-    process.env.OPENAI_API_KEY = "test-openai";
-    const { result } = await runCli(audioCommand, ["transcribe", audio, "-p", "openai", "-o", join(dir, "b.srt")]);
-
-    const price = listPrice("openai", "transcription", "whisper-1");
-    expect(result.costUsd).toBe(roundUsd((4.2 / 60) * price.usd));
+  it.skipIf(!hasFfmpeg)("-p local: a priced $0, not an unknown", async () => {
+    writeFileSync(audio, FAKE_SPEECH_WAV);
+    __setWhisperEngineForTests(fakeWhisperEngine);
+    try {
+      const { result } = await runCli(audioCommand, ["transcribe", audio, "-p", "local", "-o", join(dir, "b.srt")]);
+      expect(result.costUsd).toBe(0);
+      expect(result).not.toHaveProperty("costEstimated");
+    } finally {
+      __setWhisperEngineForTests(undefined);
+    }
   });
 
   it("falls back to the last word, flagged as an estimate, when the provider sends no duration", async () => {

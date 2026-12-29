@@ -8,8 +8,8 @@
  * Providers:
  *   - **elevenlabs** - Scribe v2, word timestamps. First choice of `auto`
  *     whenever `ELEVENLABS_API_KEY` is set.
- *   - **openai** - Whisper (`whisper-1`, shuts down 2027-02-26). Used by
- *     `auto` when only `OPENAI_API_KEY` is set.
+ *   - **local** - Whisper on this computer: no key, no cost, about 250 MB
+ *     downloaded on first use. What `auto` falls back to.
  *
  * The `auto` order is the provider registry's `transcription` priority
  * (`getProvidersFor("transcription")`), not a list kept here. Keys are
@@ -25,16 +25,18 @@ import {
   findModel,
   getProvidersFor,
   isProviderError,
+  megabytes,
+  type ModelDownloadEvent,
   type ProviderErrorKind,
   type TranscriberProvider,
   type TranscriptGranularity,
   type TranscriptResult,
 } from "@vibeframe/ai-providers";
 import { ApiKeyError, getConfiguredApiKey, requireApiKey } from "../../utils/api-key.js";
-import { exitWithError, printWarnings, usageError, type StructuredError } from "../output.js";
+import { exitWithError, printWarnings, showModelDownload, usageError, type StructuredError } from "../output.js";
 import { retiringModelWarnings } from "../../utils/model-lifecycle.js";
 
-/** `--stt` values. `"auto"` picks by configured keys. */
+/** `--stt` values. `"auto"` picks by configured keys, and always finds one. */
 export const STT_PROVIDER_NAMES = ["auto", ...TRANSCRIBER_PROVIDERS] as const;
 export type SttProviderName = (typeof STT_PROVIDER_NAMES)[number];
 export type ResolvedSttProvider = TranscriberProvider;
@@ -42,17 +44,38 @@ export type ResolvedSttProvider = TranscriberProvider;
 /** A chosen transcription provider and the key to call it with. */
 export interface SttResolution {
   provider: ResolvedSttProvider;
-  apiKey: string;
+  /** Absent for a provider that runs on this computer. */
+  apiKey?: string;
 }
 
-const STT_KEYS: Record<ResolvedSttProvider, { envVar: string; label: string }> = {
+const STT_KEYS: Record<ResolvedSttProvider, { envVar: string; label: string } | null> = {
   elevenlabs: { envVar: "ELEVENLABS_API_KEY", label: "ElevenLabs" },
-  openai: { envVar: "OPENAI_API_KEY", label: "OpenAI" },
+  local: null,
 };
 
 /** One-line help for `--stt` / `-p` on transcribing commands. */
 export const STT_OPTION_HELP =
-  "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai";
+  "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)";
+
+/** One-line help for `--api-key` on transcribing commands. */
+export const STT_KEY_OPTION_HELP = "ElevenLabs API key; or set ELEVENLABS_API_KEY (local transcription needs none)";
+
+/** Names that used to work, with what to do instead. */
+const RETIRED_STT_PROVIDERS: Readonly<Record<string, string>> = {
+  openai:
+    "OpenAI's Whisper API shuts down on 2027-02-26, and its replacements return no word timings; " +
+    "use local (Whisper on this computer, free) or elevenlabs (ELEVENLABS_API_KEY).",
+};
+
+function validSttProviders(value: string): string {
+  const retired = RETIRED_STT_PROVIDERS[value.trim().toLowerCase()];
+  return `Valid: ${STT_PROVIDER_NAMES.join(", ")}.${retired ? ` ${retired}` : ""}`;
+}
+
+/** The one wording for a transcription provider name VibeFrame cannot use, wherever it was written. */
+export function unknownSttProviderMessage(value: string): string {
+  return `Invalid transcription provider: ${value}. ${validSttProviders(value)}`;
+}
 
 function isSttProviderName(value: string): value is SttProviderName {
   return (STT_PROVIDER_NAMES as readonly string[]).includes(value);
@@ -66,13 +89,13 @@ function isResolvedSttProvider(value: string): value is ResolvedSttProvider {
 export function parseSttProviderName(value: string | undefined): SttProviderName {
   if (!value) return "auto";
   if (isSttProviderName(value)) return value;
-  throw new Error(`Invalid transcription provider: ${value}. Valid: ${STT_PROVIDER_NAMES.join(", ")}.`);
+  throw new Error(unknownSttProviderMessage(value));
 }
 
 /** The usage error for an invalid `--stt <value>`, or `undefined` when it is valid (or empty). */
 export function sttOptionError(value: string | undefined): StructuredError | undefined {
   if (!value || isSttProviderName(value)) return undefined;
-  return usageError(`Invalid transcription provider: ${value}`, `Valid: ${STT_PROVIDER_NAMES.join(", ")}`);
+  return usageError(`Invalid transcription provider: ${value}`, validSttProviders(value));
 }
 
 /** {@link parseSttProviderName} for a CLI option: an invalid value exits with a usage error. */
@@ -83,35 +106,36 @@ export function sttOptionOrExit(value: string | undefined): SttProviderName {
 }
 
 export interface ResolveSttOptions {
-  /**
-   * Explicit key for the chosen provider. With `"auto"` it is taken as an
-   * OpenAI key, which is what `--api-key` meant before Scribe existed.
-   */
+  /** Explicit ElevenLabs key. With `"auto"` it chooses ElevenLabs. */
   apiKey?: string;
   /** Directory whose config.yaml / .env supply keys. */
   cwd?: string;
 }
 
+/** With `"auto"`, `--api-key` used to mean an OpenAI key. Never send one to ElevenLabs. */
+function refuseOpenAIKey(apiKey: string): void {
+  if (!/^sk-/.test(apiKey)) return;
+  throw new Error(`The --api-key given looks like an OpenAI key. ${RETIRED_STT_PROVIDERS.openai}`);
+}
+
 /**
- * Pick a transcription provider without throwing: the requested one when
- * its key is configured, or for `"auto"` the first provider in registry
- * order with a key. `undefined` when there is none, for optional steps
- * such as narration word timings.
+ * Pick a transcription provider: the named one, or for `"auto"` the first in
+ * registry order that needs no key or has one. `undefined` when the named
+ * provider has no key.
  */
 export async function findSttProvider(
   preferred: string | undefined = "auto",
   options: ResolveSttOptions = {}
 ): Promise<SttResolution | undefined> {
   const name = parseSttProviderName(preferred);
-  if (name !== "auto") {
-    const apiKey = await getConfiguredApiKey(STT_KEYS[name].envVar, options.apiKey, { cwd: options.cwd });
-    return apiKey ? { provider: name, apiKey } : undefined;
-  }
-  if (options.apiKey) return { provider: "openai", apiKey: options.apiKey };
-  for (const candidate of getProvidersFor("transcription")) {
-    if (!isResolvedSttProvider(candidate.name)) continue;
-    const apiKey = await getConfiguredApiKey(STT_KEYS[candidate.name].envVar, undefined, { cwd: options.cwd });
-    if (apiKey) return { provider: candidate.name, apiKey };
+  if (options.apiKey && name !== "local") refuseOpenAIKey(options.apiKey);
+  const candidates =
+    name === "auto" ? getProvidersFor("transcription").map((p) => p.name).filter(isResolvedSttProvider) : [name];
+  for (const provider of candidates) {
+    const key = STT_KEYS[provider];
+    if (!key) return { provider };
+    const apiKey = await getConfiguredApiKey(key.envVar, options.apiKey, { cwd: options.cwd });
+    if (apiKey) return { provider, apiKey };
   }
   return undefined;
 }
@@ -127,31 +151,35 @@ export async function resolveSttProvider(
 ): Promise<SttResolution> {
   const found = await findSttProvider(preferred, options);
   if (found) return found;
-  const name = parseSttProviderName(preferred);
-  if (name !== "auto") throw new ApiKeyError(STT_KEYS[name].envVar, STT_KEYS[name].label);
-  throw new ApiKeyError("ELEVENLABS_API_KEY or OPENAI_API_KEY", "ElevenLabs or OpenAI");
+  const { envVar, label } = keyOf(preferred);
+  throw new ApiKeyError(envVar, label);
 }
 
 /**
  * {@link resolveSttProvider} for interactive CLI commands: when a named
  * provider's key is missing, a TTY user is asked for it (like
- * `requireApiKey`). `"auto"` never prompts, since it cannot know which key
- * to ask for.
+ * `requireApiKey`).
  */
 export async function requireSttProvider(
   preferred: string | undefined = "auto",
   options: ResolveSttOptions = {}
 ): Promise<SttResolution> {
-  const name = parseSttProviderName(preferred);
-  if (name === "auto") return resolveSttProvider(name, options);
-  const found = await findSttProvider(name, options);
+  const found = await findSttProvider(preferred, options);
   if (found) return found;
-  return { provider: name, apiKey: await requireApiKey(STT_KEYS[name].envVar, STT_KEYS[name].label, options.apiKey) };
+  const { envVar, label } = keyOf(preferred);
+  return { provider: "elevenlabs", apiKey: await requireApiKey(envVar, label, options.apiKey) };
+}
+
+/** The key a provider that was not found is missing. Only ElevenLabs needs one. */
+function keyOf(preferred: string): { envVar: string; label: string } {
+  const key = isResolvedSttProvider(preferred) ? STT_KEYS[preferred] : null;
+  if (!key) throw new Error(unknownSttProviderMessage(preferred));
+  return key;
 }
 
 /** Human name of the model family behind a resolved provider, for progress lines. */
 export function sttLabel(provider: ResolvedSttProvider): string {
-  return provider === "elevenlabs" ? "ElevenLabs Scribe" : "OpenAI Whisper";
+  return provider === "elevenlabs" ? "ElevenLabs Scribe" : "Whisper (local)";
 }
 
 export interface TranscribeFileOptions extends SttResolution {
@@ -168,18 +196,28 @@ export async function transcribeAudioFile(
     const transcriber = await createTranscriber(options.provider, options.apiKey);
     const audio = new Uint8Array(await readFile(path));
     const name = basename(path);
-    const transcript = await transcriber.transcribeAudio({
+    let downloaded: ModelDownloadEvent | undefined;
+    const request = {
       audio,
       // A real extension helps the provider; temp files without one are sniffed from the bytes.
       filename: /\.(mp3|wav|m4a|mp4|ogg|flac|webm|mpeg|mpga)$/i.test(name) ? name : undefined,
       language: options.language,
       granularity: options.granularity,
+    };
+    const transcript = await transcriber.transcribeAudio(request, {
+      onDownload: (event) => {
+        downloaded = event;
+        showModelDownload(event);
+      },
     });
-    // A retiring model (whisper-1) still works; say so on every command
-    // that transcribes, on stderr in human mode and in `warnings` for callers
-    // that put it in their envelope.
+    // A retiring model still works; say so on every command that transcribes,
+    // on stderr in human mode and in `warnings` for callers that put it in
+    // their envelope.
     const warnings = retiringModelWarnings(findModel(options.provider, "transcription"));
     printWarnings(warnings);
+    if (downloaded) {
+      warnings.push(`Downloaded ${downloaded.label} (${megabytes(downloaded.totalBytes)}) for local transcription. This happens once.`);
+    }
     return {
       id: `transcript-${Date.now()}`,
       status: "completed",

@@ -260,7 +260,7 @@ Cost tier: `very-high`
 - `skipVideo` _(boolean)_ - Don't dispatch video generation even when beats declare video cues
 - `skipKeyframe` _(boolean)_ - Don't generate keyframe stills (review keyframes first with --skip-video, then build)
 - `skipMusic` _(boolean)_ - Don't dispatch music generation even when beats declare music cues
-- `skipTranscript` _(boolean)_ - Don't transcribe narration for word-sync (default: transcribe when narration + OpenAI key exist)
+- `skipTranscript` _(boolean)_ - Don't transcribe narration for word-sync (ElevenLabs Scribe with a key, else Whisper on this computer, which downloads about 250 MB on first use)
 - `skipRender` _(boolean)_ - Compose only - don't render to MP4
 - `tts` _(string)_ - TTS provider: auto|elevenlabs|gemini|kokoro
 - `voice` _(string)_ - Voice id
@@ -753,7 +753,7 @@ Cost tier: `very-high`
 
 #### `vibe edit caption`
 
-Transcribe and burn styled captions onto video (Scribe or Whisper + FFmpeg)
+Transcribe and burn styled captions onto video (Scribe or local Whisper + FFmpeg)
 
 Product surface: `public`
 
@@ -768,8 +768,8 @@ Cost tier: `low`
 - `color` _(string)_ _(default: `"white"`)_ - Font color (default: white)
 - `language` _(string)_ - Language code for transcription (e.g., en, ko)
 - `position` _(string)_ _(top \| center \| bottom)_ _(default: `"bottom"`)_ - Caption position: top, center, bottom (default: bottom)
-- `stt` _(string)_ _(auto \| elevenlabs \| openai)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai
-- `apiKey` _(string)_ - API key for --stt (with auto, an OpenAI key); or set ELEVENLABS_API_KEY / OPENAI_API_KEY
+- `stt` _(string)_ _(auto \| elevenlabs \| local)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)
+- `apiKey` _(string)_ - ElevenLabs API key; or set ELEVENLABS_API_KEY (local transcription needs none)
 - `dryRun` _(boolean)_ - Preview parameters without executing
 
 #### `vibe edit fade`
@@ -846,7 +846,7 @@ Cost tier: `free`
 
 #### `vibe edit jump-cut`
 
-Remove filler words (um, uh, like, etc.) from video using word-level timestamps (Scribe or Whisper)
+Remove filler words (um, uh, like, etc.) from video using word-level timestamps (Scribe or local Whisper)
 
 Product surface: `public`
 
@@ -860,8 +860,8 @@ Cost tier: `low`
 - `padding` _(number)_ _(default: `0.05`)_ - Padding around cuts in seconds (default: 0.05)
 - `language` _(string)_ - Language code for transcription (e.g., en, ko)
 - `analyzeOnly` _(boolean)_ - Only detect fillers, don't cut
-- `stt` _(string)_ _(auto \| elevenlabs \| openai)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai
-- `apiKey` _(string)_ - API key for --stt (with auto, an OpenAI key); or set ELEVENLABS_API_KEY / OPENAI_API_KEY
+- `stt` _(string)_ _(auto \| elevenlabs \| local)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)
+- `apiKey` _(string)_ - ElevenLabs API key; or set ELEVENLABS_API_KEY (local transcription needs none)
 - `dryRun` _(boolean)_ - Preview parameters without executing
 
 #### `vibe edit model`
@@ -969,7 +969,7 @@ Cost tier: `low`
 
 #### `vibe edit speed-ramp`
 
-Apply content-aware speed ramping (Scribe or Whisper + Claude + FFmpeg)
+Apply content-aware speed ramping (Scribe or local Whisper + Claude + FFmpeg)
 
 Product surface: `advanced`
 
@@ -984,7 +984,7 @@ Cost tier: `low`
 - `maxSpeed` _(string)_ _(default: `"4.0"`)_ - Maximum speed factor
 - `analyzeOnly` _(boolean)_ - Show keyframes without applying
 - `language` _(string)_ - Language code for transcription
-- `stt` _(string)_ _(auto \| elevenlabs \| openai)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai
+- `stt` _(string)_ _(auto \| elevenlabs \| local)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)
 - `apiKey` _(string)_ - Anthropic API key (or set ANTHROPIC_API_KEY env)
 - `dryRun` _(boolean)_ - Preview parameters without executing
 
@@ -1156,7 +1156,7 @@ Cost tier: `high`
 - `source` _(string)_ - Source language code (default: auto-detect)
 - `voice` _(string)_ - Voice for the TTS provider (ElevenLabs name/ID, Gemini voice, Kokoro voice)
 - `tts` _(string)_ _(auto \| elevenlabs \| gemini \| kokoro)_ _(default: `"auto"`)_ - TTS provider: auto (default), elevenlabs, gemini, kokoro
-- `stt` _(string)_ _(auto \| elevenlabs \| openai)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai
+- `stt` _(string)_ _(auto \| elevenlabs \| local)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)
 - `analyzeOnly` _(boolean)_ - Only analyze and show timing, don't generate audio
 - `output` _(string)_ - Output file path
 - `dryRun` _(boolean)_ - Preview parameters without executing
@@ -1210,7 +1210,7 @@ Cost tier: `low`
 
 #### `vibe audio transcribe`
 
-Transcribe audio (ElevenLabs Scribe or OpenAI Whisper)
+Transcribe audio (ElevenLabs Scribe or local Whisper)
 
 Product surface: `public`
 
@@ -1219,8 +1219,8 @@ Cost tier: `low`
 **Parameters:**
 
 - `audio` _(string)_ **required** - Audio file path
-- `provider` _(string)_ _(auto \| elevenlabs \| openai)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai
-- `apiKey` _(string)_ - API key for --provider (with auto, an OpenAI key); or set ELEVENLABS_API_KEY / OPENAI_API_KEY
+- `provider` _(string)_ _(auto \| elevenlabs \| local)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)
+- `apiKey` _(string)_ - ElevenLabs API key; or set ELEVENLABS_API_KEY (local transcription needs none)
 - `language` _(string)_ - Language code (e.g., en, ko)
 - `output` _(string)_ - Output file path
 - `format` _(string)_ _(json \| srt \| vtt)_ - Output format: json, srt, vtt (auto-detected from extension)
@@ -1230,7 +1230,7 @@ Cost tier: `low`
 
 #### `vibe remix animated-caption`
 
-Add animated captions with word-by-word effects (Scribe or Whisper + Remotion/ASS)
+Add animated captions with word-by-word effects (Scribe or local Whisper + Remotion/ASS)
 
 Product surface: `public`
 
@@ -1246,7 +1246,7 @@ Cost tier: `low`
 - `wordsPerGroup` _(number)_ - Words shown at once (default: auto 3-5)
 - `maxChars` _(number)_ - Max characters per group
 - `language` _(string)_ - Transcription language hint
-- `stt` _(string)_ _(auto \| elevenlabs \| openai)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai
+- `stt` _(string)_ _(auto \| elevenlabs \| local)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)
 - `fast` _(boolean)_ - Use ASS/FFmpeg only (no Remotion, forces ASS tier styles)
 - `output` _(string)_ - Output file path
 - `dryRun` _(boolean)_ - Preview parameters without executing
@@ -1271,7 +1271,7 @@ Cost tier: `high`
 - `captionStyle` _(string)_ _(minimal \| bold \| animated)_ _(default: `"bold"`)_ - Caption style: minimal, bold, animated (not implemented yet)
 - `analyzeOnly` _(boolean)_ - Show segments without generating
 - `language` _(string)_ - Language code for transcription
-- `stt` _(string)_ _(auto \| elevenlabs \| openai)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai
+- `stt` _(string)_ _(auto \| elevenlabs \| local)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)
 - `useGemini` _(boolean)_ - Use Gemini Video Understanding for enhanced visual+audio analysis
 - `lowRes` _(boolean)_ - Use low resolution mode for longer videos (Gemini only)
 - `dryRun` _(boolean)_ - Preview parameters without executing
@@ -1293,7 +1293,7 @@ Cost tier: `high`
 - `threshold` _(number)_ _(default: `0.7`)_ - Confidence threshold (0-1)
 - `criteria` _(string)_ _(default: `"all"`)_ - Selection criteria: emotional | informative | funny | all
 - `language` _(string)_ - Language code for transcription (e.g., en, ko)
-- `stt` _(string)_ _(auto \| elevenlabs \| openai)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai
+- `stt` _(string)_ _(auto \| elevenlabs \| local)_ _(default: `"auto"`)_ - Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)
 - `useGemini` _(boolean)_ - Use Gemini Video Understanding for enhanced visual+audio analysis
 - `lowRes` _(boolean)_ - Use low resolution mode for longer videos (Gemini only)
 - `dryRun` _(boolean)_ - Preview parameters without executing

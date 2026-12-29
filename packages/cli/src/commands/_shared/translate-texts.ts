@@ -35,16 +35,28 @@ export function languageName(code: string): string {
   return LANGUAGE_NAMES[code.toLowerCase()] ?? code;
 }
 
-export async function translateTexts(texts: string[], options: TranslateTextsOptions): Promise<TranslateTextsResult> {
-  const claudeKey = options.provider !== "openai" ? await getConfiguredApiKey("ANTHROPIC_API_KEY", options.provider === "claude" ? options.apiKey : undefined) : undefined;
-  const provider = options.provider ?? (claudeKey ? "claude" : "openai");
-  const key = provider === "claude" ? claudeKey : await getConfiguredApiKey("OPENAI_API_KEY", options.apiKey);
-  if (!key) {
-    // Not a translation failure: the caller reports it as API_KEY_MISSING.
-    throw provider === "claude"
-      ? new ApiKeyError("ANTHROPIC_API_KEY", "Anthropic")
-      : new ApiKeyError("OPENAI_API_KEY", "OpenAI");
+/**
+ * The model provider and key a translation will use. Throws `ApiKeyError`
+ * when there is no key, so callers can check before earlier, slower steps.
+ */
+export async function resolveTranslator(
+  options: Pick<TranslateTextsOptions, "provider" | "apiKey"> = {}
+): Promise<{ provider: "claude" | "openai"; key: string }> {
+  if (options.provider !== "openai") {
+    const key = await getConfiguredApiKey("ANTHROPIC_API_KEY", options.provider === "claude" ? options.apiKey : undefined);
+    if (key) return { provider: "claude", key };
+    if (options.provider === "claude") throw new ApiKeyError("ANTHROPIC_API_KEY", "Anthropic");
   }
+  const key = await getConfiguredApiKey("OPENAI_API_KEY", options.apiKey);
+  if (key) return { provider: "openai", key };
+  throw options.provider === "openai"
+    ? new ApiKeyError("OPENAI_API_KEY", "OpenAI")
+    : new ApiKeyError("ANTHROPIC_API_KEY or OPENAI_API_KEY", "Anthropic or OpenAI");
+}
+
+export async function translateTexts(texts: string[], options: TranslateTextsOptions): Promise<TranslateTextsResult> {
+  // Not a translation failure: the caller reports a missing key as API_KEY_MISSING.
+  const { provider, key } = await resolveTranslator(options);
 
   const target = languageName(options.targetLanguage);
   const batchSize = options.batchSize ?? 30;

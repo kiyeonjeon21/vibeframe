@@ -120,7 +120,7 @@ Prices are list prices. Commands report `costUsd` as metered usage (tokens, char
 | Provider | Model | ID | Aliases | Status | Price | Notes |
 |---|---|---|---|---|---|---|
 | elevenlabs | **ElevenLabs Scribe v2** (default) | `scribe_v2` | `scribe` | GA | $0.22 / hour | Word timestamps; first choice of `--stt auto` when ELEVENLABS_API_KEY is set |
-| openai | **Whisper** (default) | `whisper-1` |  | Deprecated, shuts down 2027-02-26; use `--stt elevenlabs` (Scribe v2) | $0.006 / minute | Only OpenAI model with word timestamps |
+| local | **Whisper small** (default) | `onnx-community/whisper-small_timestamped` | `whisper-small` | GA | $0 / minute | Runs locally; ~250 MB download on first use; word timestamps |
 
 ### Choosing a model
 
@@ -145,7 +145,7 @@ Prices are list prices. Commands report `costUsd` as metered usage (tokens, char
 
 | Provider | Key | Used for |
 |---|---|---|
-| OpenAI | `OPENAI_API_KEY` | GPT Image, text, Whisper transcription |
+| OpenAI | `OPENAI_API_KEY` | GPT Image, text |
 | Anthropic | `ANTHROPIC_API_KEY` | Claude text: storyboard drafts and revisions, motion, translation |
 | Google | `GOOGLE_API_KEY` | Gemini text, Nano Banana images, Omni video, Gemini TTS |
 | xAI | `XAI_API_KEY` | Grok video and images |
@@ -192,9 +192,12 @@ What the catalog cannot say: how each provider takes its inputs and where it ref
 - `--tts auto` tries ElevenLabs, then Gemini, then Kokoro, by which keys are set.
 - Gemini TTS returns WAV with 30 prebuilt voices (default Kore); long narration is made in sentence chunks, as with Kokoro.
 - Kokoro runs locally (Apache 2.0), downloads about 90 MB on first use, speaks English only, and ships inside the Claude Desktop extension.
-- `--stt auto` uses ElevenLabs Scribe when its key is set, else OpenAI Whisper; both return word timestamps.
+- `--stt auto` uses ElevenLabs Scribe when its key is set, else Whisper on your computer; both return word timestamps.
+- Local Whisper is free, sends the audio nowhere, and downloads about 250 MB on first use.
+  It needs FFmpeg and about 2 GB of memory while it runs, detects the language by itself, and is less accurate than Scribe: about 5% of characters were wrong in our Korean test, under 1% in English.
+  Sentences repeated word for word can lose words.
 - OpenAI has no narration voice here: its text-to-speech models shut down on 2027-01-06, so `--tts openai` is refused with the alternatives.
-- Whisper shuts down on 2027-02-26 (the catalog's Status column says what replaces it).
+- OpenAI has no transcription here either: its Whisper API shuts down on 2027-02-26 and the replacements return no word timings, so `--stt openai` is refused with the alternatives.
 
 ### Text
 

@@ -33,7 +33,7 @@ function makeWorkspace(): { cwd: string; env: NodeJS.ProcessEnv } {
     join(cwd, "v.mp4"),
   ]);
   if (made.status !== 0) throw new Error(`ffmpeg fixture failed: ${made.stderr}`);
-  return { cwd, env: { PATH: process.env.PATH ?? "", HOME: home } };
+  return { cwd, env: { PATH: process.env.PATH ?? "", HOME: home, VIBE_NO_MODEL_DOWNLOAD: "1" } };
 }
 
 function run(cwd: string, env: NodeJS.ProcessEnv, args: string[]): Promise<Run> {

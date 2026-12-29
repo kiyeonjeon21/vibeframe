@@ -37,7 +37,7 @@ function makeWorkspace(): { cwd: string; env: NodeJS.ProcessEnv } {
     join(cwd, "v.mp4"),
   ]);
   if (made.status !== 0) throw new Error(`ffmpeg fixture failed: ${made.stderr}`);
-  return { cwd, env: { PATH: process.env.PATH ?? "", HOME: home } };
+  return { cwd, env: { PATH: process.env.PATH ?? "", HOME: home, VIBE_NO_MODEL_DOWNLOAD: "1" } };
 }
 
 function run(cwd: string, env: NodeJS.ProcessEnv, args: string[], stdin?: string): Promise<Run> {
@@ -117,7 +117,7 @@ describe.skipIf(!hasFfmpeg)("free edit paths write their output in --json mode",
 describe("edit model --turn", () => {
   it("takes the angle as a flag and as a JSON number on stdin, and refuses one that is not a number", async () => {
     const cwd = realpathSync(mkdtempSync(join(tmpdir(), "vibe-edit-turn-")));
-    const env = { PATH: process.env.PATH ?? "", HOME: cwd };
+    const env = { PATH: process.env.PATH ?? "", HOME: cwd, VIBE_NO_MODEL_DOWNLOAD: "1" };
     writeFileSync(join(cwd, "in.glb"), asymmetricModel());
     const [flag, stdin, word] = await Promise.all([
       run(cwd, env, ["edit", "model", "in.glb", "--turn", "90", "-o", "flag.glb"]),

@@ -6,6 +6,7 @@
  * get one derived from the bytes, so callers never have to name it.
  */
 
+import type { ModelDownloadEvent } from "../local-model/model-files.js";
 import type { TranscriptGranularity, TranscriptSegment, TranscriptWord } from "../interface/types.js";
 
 export interface TranscriptionRequest {
@@ -30,11 +31,16 @@ export interface Transcript {
   model: string;
 }
 
+export interface TranscriptionOptions {
+  /** A provider that runs on this computer reports the first-use download of its model. */
+  onDownload?: (event: ModelDownloadEvent) => void;
+}
+
 export interface Transcriber {
-  /** Catalog provider id ("openai"). */
+  /** Catalog provider id ("elevenlabs"). */
   readonly transcriptionProvider: string;
   /** Throws `ProviderError`. */
-  transcribeAudio(request: TranscriptionRequest): Promise<Transcript>;
+  transcribeAudio(request: TranscriptionRequest, options?: TranscriptionOptions): Promise<Transcript>;
 }
 
 /** A filename whose extension matches the audio container, from its magic bytes. */

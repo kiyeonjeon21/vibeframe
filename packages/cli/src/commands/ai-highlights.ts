@@ -10,7 +10,7 @@
  *   executeHighlights  - Extract best moments from video/audio (transcription + Claude, or Gemini)
  *   executeAutoShorts   - Generate short-form vertical clips from long-form video
  *
- * @dependencies ElevenLabs Scribe or OpenAI Whisper, Claude (Anthropic), Gemini (Google), FFmpeg
+ * @dependencies ElevenLabs Scribe or local Whisper, Claude (Anthropic), Gemini (Google), FFmpeg
  */
 
 import { Command } from "commander";
@@ -217,7 +217,7 @@ export interface HighlightsOptions {
   criteria?: "emotional" | "informative" | "funny" | "all";
   /** Language code for transcription */
   language?: string;
-  /** Transcription provider: auto (default), elevenlabs, openai */
+  /** Transcription provider: auto (default), elevenlabs, local */
   stt?: string;
   /** Key for the transcription provider `stt` names (default: the configured key) */
   sttApiKey?: string;
@@ -340,7 +340,7 @@ Analyze both what is SHOWN (visual cues, actions, expressions) and what is SAID 
   return { highlights, sourceDuration };
 }
 
-/** Transcribe the speech (Scribe or Whisper), then Claude picks the highlights from the transcript. */
+/** Transcribe the speech (Scribe or local Whisper), then Claude picks the highlights from the transcript. */
 async function transcriptHighlights(absPath: string, isVideo: boolean, options: HighlightsOptions, progress: StepProgress): Promise<Analysis> {
   const stt = await resolveSttProvider(options.stt, { apiKey: options.sttApiKey });
   const claudeApiKey = await requireApiKey("ANTHROPIC_API_KEY", "Anthropic", options.anthropicApiKey);
@@ -409,7 +409,7 @@ async function transcriptHighlights(absPath: string, isVideo: boolean, options: 
  * Extract the best highlights from a video or audio file.
  *
  * Supports two analysis backends:
- * - Transcription + Claude (default): transcribe audio (Scribe or Whisper), then analyze text for highlights
+ * - Transcription + Claude (default): transcribe audio (Scribe or local Whisper), then analyze text for highlights
  * - Gemini (--useGemini): multimodal visual+audio analysis for richer detection
  *
  * A missing key throws {@link ApiKeyError}; every other failure comes back
@@ -519,7 +519,7 @@ export interface AutoShortsOptions {
   analyzeOnly?: boolean;
   /** Language code for transcription */
   language?: string;
-  /** Transcription provider: auto (default), elevenlabs, openai */
+  /** Transcription provider: auto (default), elevenlabs, local */
   stt?: string;
   /** Key for the transcription provider `stt` names (default: the configured key) */
   sttApiKey?: string;
@@ -625,7 +625,7 @@ Analyze both VISUALS (expressions, actions, scene changes) and AUDIO (speech, re
   return highlights;
 }
 
-/** Transcribe the speech (Scribe or Whisper), then Claude picks candidate shorts from the transcript. */
+/** Transcribe the speech (Scribe or local Whisper), then Claude picks candidate shorts from the transcript. */
 async function transcriptShortCandidates(absPath: string, targetDuration: number, shortCount: number, options: AutoShortsOptions, progress: StepProgress): Promise<Highlight[] | StructuredError> {
   const stt = await resolveSttProvider(options.stt, { apiKey: options.sttApiKey });
   const claudeApiKey = await requireApiKey("ANTHROPIC_API_KEY", "Anthropic", options.anthropicApiKey);
@@ -819,7 +819,7 @@ function numberOption(value: string, flag: string, rule: "positive" | "count" | 
  * Resolve the keys a transcription + Claude run needs, asking for them in a
  * terminal, so a missing one fails before any work starts.
  */
-async function transcriptionKeys(sttOption: string | undefined): Promise<{ stt: string; sttApiKey: string; anthropicApiKey: string }> {
+async function transcriptionKeys(sttOption: string | undefined): Promise<{ stt: string; sttApiKey?: string; anthropicApiKey: string }> {
   const stt = await requireSttProvider(sttOptionOrExit(sttOption));
   const anthropicApiKey = await requireApiKey("ANTHROPIC_API_KEY", "Anthropic");
   return { stt: stt.provider, sttApiKey: stt.apiKey, anthropicApiKey };

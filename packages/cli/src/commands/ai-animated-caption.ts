@@ -2,11 +2,11 @@
  * @module ai-animated-caption
  * @description Animated caption pipeline — word-by-word TikTok/Reels-style captions.
  *
- * Pipeline: Video → FFmpeg audio extract → word-level transcribe (Scribe or Whisper)
+ * Pipeline: Video → FFmpeg audio extract → word-level transcribe (Scribe or local Whisper)
  *   → Word grouping → Style routing (ASS fast tier / Remotion tier) → Output MP4
  *
  * ## Commands: vibe pipeline animated-caption
- * ## Dependencies: ElevenLabs Scribe or OpenAI Whisper, FFmpeg, Remotion (optional)
+ * ## Dependencies: ElevenLabs Scribe or local Whisper, FFmpeg, Remotion (optional)
  * @see docs/models.md for AI model configuration
  */
 
@@ -16,6 +16,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { transcribeWithWords } from "./ai-edit.js";
 import { resolveSttProvider } from "./_shared/transcription.js";
+import { executorFailure, failureFromError, type StructuredError } from "./output.js";
 import { execSafe, ffprobeVideoSize, ffprobeDuration } from "../utils/exec-safe.js";
 import {
   generateAnimatedCaptionComponent,
@@ -58,7 +59,7 @@ export interface AnimatedCaptionOptions {
   maxChars?: number;
   language?: string;
   fast?: boolean;
-  /** Transcription provider: auto (default), elevenlabs, openai. */
+  /** Transcription provider: auto (default), elevenlabs, local. */
   stt?: string;
 }
 
@@ -70,6 +71,8 @@ export interface AnimatedCaptionResult {
   style?: string;
   tier?: "ass" | "remotion";
   error?: string;
+  /** The structured error on failure; see {@link ExecutorFailure}. */
+  failure?: StructuredError;
 }
 
 // ── Word Grouping ─────────────────────────────────────────────────────────
@@ -380,9 +383,6 @@ export async function executeAnimatedCaption(
       tier,
     };
   } catch (error) {
-    return {
-      success: false,
-      error: `Animated caption failed: ${error instanceof Error ? error.message : String(error)}`,
-    };
+    return executorFailure(failureFromError(error, "Animated caption failed", { retryable: true }));
   }
 }

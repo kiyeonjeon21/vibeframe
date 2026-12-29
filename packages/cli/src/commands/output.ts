@@ -5,7 +5,7 @@
 
 import chalk from "chalk";
 import ora from "ora";
-import { isProviderError } from "@vibeframe/ai-providers";
+import { isProviderError, megabytes, type ModelDownloadEvent } from "@vibeframe/ai-providers";
 import { ApiKeyError } from "../utils/api-key-error.js";
 import { InputError } from "./validate.js";
 import { StateDirError } from "../jobs/paths.js";
@@ -726,6 +726,35 @@ export function spinner(text: string): ReturnType<typeof ora> {
   const created = ora(text);
   liveSpinners.add(created);
   return created;
+}
+
+let downloadSpinner: ReturnType<typeof ora> | undefined;
+
+/**
+ * Show the first-use download of a local model, next to the command's own
+ * spinner when one is running. Silent in JSON and quiet mode; without a
+ * terminal it is one line when the download starts.
+ */
+export function showModelDownload({ label, loadedBytes, totalBytes }: ModelDownloadEvent): void {
+  if (isJsonMode() || isQuietMode()) return;
+  const title = `Downloading ${label} (${megabytes(totalBytes)}, first use only)`;
+  if (!process.stderr.isTTY) {
+    if (loadedBytes === 0) process.stderr.write(`${title}...\n`);
+    return;
+  }
+  const running = [...liveSpinners].find((live) => live.isSpinning && live !== downloadSpinner);
+  const progress = `${title}: ${Math.floor((loadedBytes / totalBytes) * 100)}%`;
+  const done = loadedBytes >= totalBytes;
+  if (running) running.suffixText = done ? "" : chalk.dim(progress);
+  else {
+    downloadSpinner ??= spinner(progress);
+    downloadSpinner.text = progress;
+    if (!downloadSpinner.isSpinning) downloadSpinner.start();
+  }
+  if (done) {
+    downloadSpinner?.stop();
+    downloadSpinner = undefined;
+  }
 }
 
 /**

@@ -66,6 +66,7 @@ Outside the workspace:
 | Directory | Owns |
 | --- | --- |
 | `catalog/` | The model catalog: model ids, aliases, defaults, lifecycle dates and list prices, read through `findModel()` and `defaultModel()`. |
+| `local-model/` | What Kokoro and Whisper share: the child process a local model runs in, and the checked first-use download. |
 | `image/`, `video/`, `speech/`, `transcription/`, `text/` | The per-kind generator contracts and registries (`createImageGenerator`, `createVideoGenerator` and the others). |
 | `shared/` | `providerRequest`, the one HTTP path for providers, and `ProviderError` with its `kind`, the only failure taxonomy. |
 | `usage/` | Metering and pricing of what a call used. |

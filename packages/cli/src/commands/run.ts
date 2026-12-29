@@ -21,10 +21,9 @@
 import { existsSync } from "node:fs";
 import { Command } from "commander";
 import chalk from "chalk";
-import ora from "ora";
 import { loadPipeline, executePipeline, pipelineCost } from "../pipeline/index.js";
 import type { PipelineBudget } from "../pipeline/types.js";
-import { outputSuccess, exitWithError, generalError, usageError, type StructuredError } from "./output.js";
+import { outputSuccess, spinner as createSpinner, exitWithError, generalError, usageError, type StructuredError } from "./output.js";
 import { loadEnv } from "../utils/api-key.js";
 import { executeWorkflowEstimate, executeWorkflowRun, loadWorkflow, type WorkflowReceipt } from "../workflow/index.js";
 import {
@@ -123,7 +122,7 @@ async function runWorkflowFile(path: string, options: Record<string, unknown>, s
     return;
   }
 
-  const spinner = !isJson ? ora(options.resume ? "Resuming workflow..." : "Running workflow...").start() : null;
+  const spinner = !isJson ? createSpinner(options.resume ? "Resuming workflow..." : "Running workflow...").start() : null;
   const result = await executeWorkflowRun({
     ...base,
     ...(options.resume ? { resume: true } : {}),
@@ -357,7 +356,7 @@ Run 'vibe schema run' for structured parameter info.
       }
 
       // Execute pipeline
-      const spinner = !isJson ? ora("Starting pipeline...").start() : null;
+      const spinner = !isJson ? createSpinner("Starting pipeline...").start() : null;
 
       const result = await executePipeline(manifest, {
         outputDir: options.output,

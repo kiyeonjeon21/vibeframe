@@ -25,11 +25,11 @@ vi.mock("@vibeframe/ai-providers", async (importOriginal) => ({
   createImageGenerator: vi.fn(),
 }));
 
-// Stub only the Whisper network call; keep the pure path/read helpers real so
+// Stub only the transcription; keep the pure path/read helpers real so
 // dispatchTranscript's caching + file-write logic runs against the real fs.
 vi.mock("./transcribe-narration.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./transcribe-narration.js")>()),
-  transcribeNarrationWords: vi.fn(async () => []),
+  transcribeNarrationWords: vi.fn(async () => ({ words: [] })),
 }));
 
 vi.mock("./scene-render.js", () => ({
@@ -453,11 +453,11 @@ describe("executeSceneBuild", () => {
     mkdirSync(join(projectDir, "assets"), { recursive: true });
     writeFileSync(join(projectDir, "assets", "narration-hook.wav"), Buffer.from([1]));
     vi.mocked(transcribeNarrationWords).mockClear();
-    vi.mocked(transcribeNarrationWords).mockResolvedValue([
+    vi.mocked(transcribeNarrationWords).mockResolvedValue({ words: [
       { text: "Type", start: 0, end: 0.3 },
       { text: "a", start: 0.3, end: 0.4 },
       { text: "YAML", start: 0.4, end: 0.9 },
-    ]);
+    ] });
     try {
       const r = await executeSceneBuild({ projectDir, stage: "transcript" });
       expect(r.success).toBe(true);
@@ -473,7 +473,24 @@ describe("executeSceneBuild", () => {
       ]);
       expect(transcribeNarrationWords).toHaveBeenCalled();
     } finally {
-      vi.mocked(transcribeNarrationWords).mockResolvedValue([]);
+      vi.mocked(transcribeNarrationWords).mockResolvedValue({ words: [] });
+    }
+  });
+
+  it("reports why a beat has no word timings, and still builds", async () => {
+    // Standalone stage: narration already exists on disk, assets stage does NOT run.
+    mkdirSync(join(projectDir, "assets"), { recursive: true });
+    writeFileSync(join(projectDir, "assets", "narration-hook.wav"), Buffer.from([1]));
+    vi.mocked(transcribeNarrationWords).mockResolvedValue({ words: [], problem: "Whisper small is not downloaded" });
+    try {
+      const r = await executeSceneBuild({ projectDir, stage: "transcript" });
+      expect(r.success).toBe(true);
+      expect(r.stageReports?.transcript.status).toBe("skipped");
+      const warning = "No word timings for hook, so captions there are not synced to speech: Whisper small is not downloaded";
+      expect(r.warnings).toContain(warning);
+      expect(r.stageReports?.transcript.warnings).toEqual([warning]);
+    } finally {
+      vi.mocked(transcribeNarrationWords).mockResolvedValue({ words: [] });
     }
   });
 
@@ -481,20 +498,20 @@ describe("executeSceneBuild", () => {
     mkdirSync(join(projectDir, "assets"), { recursive: true });
     writeFileSync(join(projectDir, "assets", "narration-hook.wav"), Buffer.from([1]));
     vi.mocked(transcribeNarrationWords).mockClear();
-    vi.mocked(transcribeNarrationWords).mockResolvedValue([{ text: "x", start: 0, end: 1 }]);
+    vi.mocked(transcribeNarrationWords).mockResolvedValue({ words: [{ text: "x", start: 0, end: 1 }] });
     try {
       const r = await executeSceneBuild({ projectDir, stage: "transcript", skipTranscript: true });
       expect(existsSync(join(projectDir, "assets", "transcript-hook.json"))).toBe(false);
       expect(transcribeNarrationWords).not.toHaveBeenCalled();
       expect(r.stageReports?.transcript.status).toBe("skipped");
     } finally {
-      vi.mocked(transcribeNarrationWords).mockResolvedValue([]);
+      vi.mocked(transcribeNarrationWords).mockResolvedValue({ words: [] });
     }
   });
 
   it("`--stage all` (default build) still transcribes after generating narration", async () => {
     vi.mocked(transcribeNarrationWords).mockClear();
-    vi.mocked(transcribeNarrationWords).mockResolvedValue([{ text: "Hi", start: 0, end: 0.5 }]);
+    vi.mocked(transcribeNarrationWords).mockResolvedValue({ words: [{ text: "Hi", start: 0, end: 0.5 }] });
     try {
       const r = await executeSceneBuild({ projectDir, stage: "all" });
       expect(r.success).toBe(true);
@@ -502,7 +519,7 @@ describe("executeSceneBuild", () => {
       expect(existsSync(join(projectDir, "assets", "transcript-hook.json"))).toBe(true);
       expect(transcribeNarrationWords).toHaveBeenCalled();
     } finally {
-      vi.mocked(transcribeNarrationWords).mockResolvedValue([]);
+      vi.mocked(transcribeNarrationWords).mockResolvedValue({ words: [] });
     }
   });
 

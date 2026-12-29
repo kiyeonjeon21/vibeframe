@@ -164,7 +164,7 @@ export const MODEL_CATALOG: readonly ModelSpec[] = [
   { id: "music_v2_5", provider: "elevenlabs", kind: "music", label: "ElevenLabs Music v2.5", default: true, status: "ga", price: { usd: 0.15, per: "minute" } },
   { id: "eleven_text_to_sound_v2", provider: "elevenlabs", kind: "sound-effect", label: "ElevenLabs Sound Effects v2", default: true, status: "ga", price: { usd: 0.12, per: "minute" }, note: "0.5-30 s" },
   { id: "scribe_v2", provider: "elevenlabs", kind: "transcription", label: "ElevenLabs Scribe v2", aliases: ["scribe"], default: true, status: "ga", price: { usd: 0.22, per: "hour" }, note: "Word timestamps; first choice of `--stt auto` when ELEVENLABS_API_KEY is set" },
-  { id: "whisper-1", provider: "openai", kind: "transcription", label: "Whisper", default: true, status: "deprecated", shutdown: "2027-02-26", replacement: "`--stt elevenlabs` (Scribe v2)", price: { usd: 0.006, per: "minute" }, note: "Only OpenAI model with word timestamps" },
+  { id: "onnx-community/whisper-small_timestamped", provider: "local", kind: "transcription", label: "Whisper small", aliases: ["whisper-small"], default: true, status: "ga", price: { usd: 0, per: "minute" }, note: "Runs locally; ~250 MB download on first use; word timestamps" },
 ];
 
 /** All catalog entries matching the filter, in catalog order. */

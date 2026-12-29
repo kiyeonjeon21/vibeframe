@@ -1,6 +1,6 @@
 /**
  * The grade, speed-ramp, reframe, and upscale executors against real FFmpeg
- * on generated clips. Claude and Whisper are mocked and `fetch` throws, so
+ * on generated clips. Claude and transcription are mocked and `fetch` throws, so
  * nothing here can reach a provider; keys are passed in explicitly, so no
  * config or `.env` is read.
  */
@@ -217,7 +217,7 @@ describe.skipIf(!hasFfmpeg)("executeReframe", () => {
 
 describe.skipIf(!hasFfmpeg)("executeSpeedRamp", () => {
   it("a video without audio is a usage error, before any transcription", async () => {
-    const result = await executeSpeedRamp({ videoPath: silent, apiKey: "test-key", stt: "openai", sttApiKey: "test-key" });
+    const result = await executeSpeedRamp({ videoPath: silent, apiKey: "test-key", stt: "local" });
     expect(result).toMatchObject({ success: false, failure: { code: "USAGE_ERROR" } });
     expect(result.success ? "" : result.error).toContain("no audio stream");
     expect(transcribeAudioFile).not.toHaveBeenCalled();
@@ -226,7 +226,7 @@ describe.skipIf(!hasFfmpeg)("executeSpeedRamp", () => {
 
   it("a failed transcription keeps its provider error kind", async () => {
     vi.mocked(transcribeAudioFile).mockResolvedValue({ id: "", status: "failed", error: "quota exceeded", errorKind: "quota" });
-    const result = await executeSpeedRamp({ videoPath: withAudio, apiKey: "test-key", stt: "openai", sttApiKey: "test-key" });
+    const result = await executeSpeedRamp({ videoPath: withAudio, apiKey: "test-key", stt: "local" });
     expect(result).toMatchObject({ success: false, failure: { errorKind: "quota" } });
   });
 
@@ -243,7 +243,7 @@ describe.skipIf(!hasFfmpeg)("executeSpeedRamp", () => {
       ],
     });
     const output = join(dir, "ramped.mp4");
-    const result = await executeSpeedRamp({ videoPath: withAudio, apiKey: "test-key", stt: "openai", sttApiKey: "test-key", output });
+    const result = await executeSpeedRamp({ videoPath: withAudio, apiKey: "test-key", stt: "local", output });
 
     expect(result).toMatchObject({ success: true, outputPath: output, avgSpeed: 2 });
     const audio = spawnSync("ffprobe", ["-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", output], { encoding: "utf-8" });
@@ -257,7 +257,7 @@ describe.skipIf(!hasFfmpeg)("executeSpeedRamp", () => {
       segments: [{ id: 0, startTime: 0, endTime: 4, text: "hello", confidence: 1 }],
     } as never);
     claude.analyzeForSpeedRamp.mockResolvedValue({ keyframes: [] });
-    const result = await executeSpeedRamp({ videoPath: withAudio, apiKey: "test-key", stt: "openai", sttApiKey: "test-key", analyzeOnly: true });
+    const result = await executeSpeedRamp({ videoPath: withAudio, apiKey: "test-key", stt: "local", analyzeOnly: true });
     expect(result).toMatchObject({ success: false, failure: { code: "API_ERROR", retryable: true } });
   });
 });

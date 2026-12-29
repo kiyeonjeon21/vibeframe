@@ -74,23 +74,24 @@ describe.skipIf(!hasFfmpeg)("vibe audio transcribe --dry-run", () => {
     expect(net.requests).toHaveLength(0);
   });
 
-  it("warns about Whisper's shutdown when it is chosen", async () => {
-    process.env.OPENAI_API_KEY = "test-openai";
-
-    const envelope = await dryRun(["-p", "openai"]);
-
-    expect(envelope.data).toMatchObject({ params: { provider: "openai", model: "whisper-1" } });
-    expect((envelope.warnings as string[]).join(" ")).toContain("2027-02-26");
-  });
-
-  it("still shows the plan when no key is set", async () => {
+  it("without a key it is free on this computer, and says what the first run downloads", async () => {
     delete process.env.ELEVENLABS_API_KEY;
-    delete process.env.OPENAI_API_KEY;
 
     const envelope = await dryRun(["-p", "auto"]);
 
+    expect(envelope.data).toMatchObject({ params: { provider: "local", model: "onnx-community/whisper-small_timestamped" } });
+    expect(envelope.costUsd).toBe(0);
+    expect(envelope.warnings).toEqual(["The first local transcription downloads Whisper small (252 MB)."]);
+    expect(net.requests).toHaveLength(0);
+  });
+
+  it("still shows the plan when the named provider has no key", async () => {
+    delete process.env.ELEVENLABS_API_KEY;
+
+    const envelope = await dryRun(["-p", "elevenlabs"]);
+
     expect(envelope).toMatchObject({ dryRun: true });
-    expect((envelope.warnings as string[]).join(" ")).toContain("No transcription key is set");
+    expect((envelope.warnings as string[]).join(" ")).toContain("No key is set for elevenlabs");
     expect(net.requests).toHaveLength(0);
   });
 });

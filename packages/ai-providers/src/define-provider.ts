@@ -10,8 +10,7 @@
  *
  *   provider ↔ apiKey is many-to-one. Examples:
  *     - `google` apiKey → `gemini` (image/llm) + `omni` (video)
- *     - `openai` apiKey → `openai` (llm/transcribe) + `openai-image` (image) +
- *       `whisper` (transcription)
+ *     - `openai` apiKey → `openai` (llm) + `openai-image` (image)
  *     - `imgbb` apiKey → no provider class (envvar-only, image hosting)
  *
  *   A single declaration that conflates "auth credential" with "service" can't

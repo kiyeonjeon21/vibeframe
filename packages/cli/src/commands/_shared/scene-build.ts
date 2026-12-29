@@ -46,7 +46,7 @@ import { getComposePrompts, type ComposePromptsBeat } from "./compose-prompts.js
 import { getApiKeyFromConfig } from "../../config/index.js";
 import { loadEnv } from "../../utils/api-key.js";
 import { transcribeNarrationWords, beatTranscriptRelPath } from "./transcribe-narration.js";
-import { findSttProvider } from "./transcription.js";
+import { resolveSttProvider } from "./transcription.js";
 import { executeSceneRender, type SceneRenderResult } from "./scene-render.js";
 import {
   beatCharacterNames,
@@ -324,9 +324,8 @@ export interface SceneBuildOptions {
   skipMusic?: boolean;
   /**
    * Skip word-level transcription of generated narration. Default is to
-   * transcribe whenever narration exists and an ElevenLabs or OpenAI key is
-   * configured (Scribe first, as `--stt auto`),
-   * writing `assets/transcript-<beat>.json` so the composer can sync caption /
+   * transcribe whenever narration exists (Scribe with an ElevenLabs key,
+   * else local Whisper, as `--stt auto`), writing `assets/transcript-<beat>.json` so the composer can sync caption /
    * kinetic-type reveals to speech. Pass true to opt out (no transcribe cost).
    */
   skipTranscript?: boolean;
@@ -978,12 +977,12 @@ export async function executeSceneBuild(opts: SceneBuildOptions): Promise<SceneB
 
   // ── Phase 1.5: transcript ─────────────────────────────────────────────
   // Word-level narration timings feed caption / kinetic-type sync in compose.
-  // Best-effort: a missing key or no words leaves a beat without timings but
-  // never fails the build. Narration paths/freshness come from `beatOutcomes`
+  // Best-effort: a failure or no words leaves a beat without timings and a
+  // warning but never fails the build. Narration paths/freshness come from `beatOutcomes`
   // (fresh asset run OR `collectExistingBeatOutcomes` on disk), so this works
   // standalone via `--stage transcript`.
   if (shouldRunStage(selectedStage, "transcript") && !skipTranscript) {
-    const { statuses } = await runTranscriptStage(activeBeats, beatOutcomes, {
+    const { statuses, problems } = await runTranscriptStage(activeBeats, beatOutcomes, {
       projectDir,
       // A transcript follows its narration: remade when the narration is.
       force: forces(opts.force, "narration"),
@@ -991,6 +990,8 @@ export async function executeSceneBuild(opts: SceneBuildOptions): Promise<SceneB
     });
     const produced = statuses.some((s) => s === "generated" || s === "cached");
     stageReports.transcript.status = produced ? "done" : "skipped";
+    stageReports.transcript.warnings.push(...problems);
+    warnings.push(...problems);
   } else {
     stageReports.transcript.status = "skipped";
   }
@@ -1879,15 +1880,15 @@ interface TranscriptDispatchContext {
 }
 
 /**
- * Word-level transcription (Scribe or Whisper) of a beat's narration. Writes
+ * Word-level transcription of a beat's narration. Writes
  * `assets/transcript-<beat>.json` (the same shape `vibe scene add` produces),
  * which the compose stage reads to drive word-synced caption / kinetic-type
  * animations. Entirely best-effort — it never fails the build:
  *   - no narration audio → nothing to transcribe (`skipped`).
- *   - no OpenAI key → skip with a hint (`skipped`); narration still plays.
  *   - transcript exists + narration not freshly regenerated + not forced →
  *     reuse the cached file (`cached`, no re-transcribe cost).
- *   - API failure / no words → `skipped`; the composer just omits word-sync.
+ *   - transcription failure / no words → `skipped` with the reason; the
+ *     composer just omits word-sync.
  *   - write error → `failed` (surfaced as a warning, still non-fatal).
  *
  * Takes the narration audio path + a freshness hint rather than the in-memory
@@ -1909,22 +1910,13 @@ async function dispatchTranscript(
     return "cached";
   }
 
-  const stt = await findSttProvider("auto", { cwd: ctx.projectDir });
-  if (!stt) {
-    ctx.onProgress({
-      type: "transcript-skipped",
-      beatId: beat.id,
-      reason: "neither ELEVENLABS_API_KEY nor OPENAI_API_KEY set - narration plays but word-sync timings unavailable",
-    });
-    return "skipped";
-  }
-
-  const words = await transcribeNarrationWords(join(ctx.projectDir, narrationPath), stt);
+  const stt = await resolveSttProvider("auto", { cwd: ctx.projectDir });
+  const { words, problem } = await transcribeNarrationWords(join(ctx.projectDir, narrationPath), stt);
   if (words.length === 0) {
     ctx.onProgress({
       type: "transcript-skipped",
       beatId: beat.id,
-      reason: "transcription returned no word timings",
+      reason: problem ?? "transcription returned no word timings",
     });
     return "skipped";
   }
@@ -1960,7 +1952,14 @@ async function runTranscriptStage(
   beats: Beat[],
   outcomes: BeatBuildOutcome[],
   ctx: TranscriptDispatchContext
-): Promise<{ statuses: TranscriptStatus[] }> {
+): Promise<{ statuses: TranscriptStatus[]; problems: string[] }> {
+  const reasons = new Map<string, string[]>();
+  const onProgress = (event: SceneBuildProgressEvent) => {
+    if (event.type === "transcript-skipped") {
+      reasons.set(event.reason, [...(reasons.get(event.reason) ?? []), event.beatId]);
+    }
+    ctx.onProgress(event);
+  };
   const byId = new Map(outcomes.map((o) => [o.beatId, o]));
   const statuses = await mapWithConcurrency(beats, BEAT_PRIMITIVES_CONCURRENCY, (beat) => {
     const outcome = byId.get(beat.id);
@@ -1968,10 +1967,13 @@ async function runTranscriptStage(
       beat,
       outcome?.narrationPath,
       outcome?.narrationStatus === "generated",
-      ctx
+      { ...ctx, onProgress }
     );
   });
-  return { statuses };
+  const problems = [...reasons].map(
+    ([reason, beatIds]) => `No word timings for ${beatIds.join(", ")}, so captions there are not synced to speech: ${reason}`
+  );
+  return { statuses, problems };
 }
 
 interface CharacterBuildResult {

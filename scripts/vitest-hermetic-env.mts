@@ -13,7 +13,9 @@
  * test spawns with `process.env`. Key-shaped variables exported by the shell
  * are removed, and VIBEFRAME_CONFIG_HOME points at a fresh temp dir so keys
  * saved by `vibe setup` are out of reach too, and a local image endpoint set
- * in the shell is removed. HOME stays real: the render
+ * in the shell is removed. Local models are neither downloaded nor found, so
+ * no test runs the real Whisper: `--stt auto` picks it whenever no key is set.
+ * HOME stays real: the render
  * tests find Chrome through it. A test that needs a key sets a fake one
  * itself.
  */
@@ -31,3 +33,5 @@ process.env.VIBE_NO_DOTENV = "1";
 // A developer's own local model server is not part of any test; a test that needs one sets the endpoint itself.
 delete process.env.VIBEFRAME_LOCAL_IMAGE_ENDPOINT;
 process.env.VIBEFRAME_CONFIG_HOME = mkdtempSync(join(tmpdir(), "vibe-test-config-"));
+process.env.VIBEFRAME_MODEL_DIR = mkdtempSync(join(tmpdir(), "vibe-test-models-"));
+process.env.VIBE_NO_MODEL_DOWNLOAD = "1";

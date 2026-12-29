@@ -54,8 +54,8 @@ describe("priceRecord", () => {
     expect(priceRecord(scribe)).toBeCloseTo(0.5 * 0.22, 12);
     const music = record({ provider: "elevenlabs", kind: "music", model: "music_v2_5", amount: { unit: "seconds", count: 30 } });
     expect(priceRecord(music)).toBeCloseTo(0.5 * 0.15, 12);
-    const whisper = record({ provider: "openai", kind: "transcription", model: "whisper-1", amount: { unit: "seconds", count: 120 } });
-    expect(priceRecord(whisper)).toBeCloseTo(2 * 0.006, 12);
+    const whisper = record({ provider: "local", kind: "transcription", model: "onnx-community/whisper-small_timestamped", amount: { unit: "seconds", count: 120 } });
+    expect(priceRecord(whisper)).toBe(0);
   });
 
   it("prices video seconds at the size they were billed at", () => {

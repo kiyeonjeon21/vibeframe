@@ -82,8 +82,14 @@ export default function PrivacyPage() {
                 the Hugging Face cache otherwise.
               </li>
               <li>
+                The local Whisper transcription model is always kept in{" "}
+                <code>~/.cache/vibeframe/models</code> (or <code>$VIBEFRAME_MODEL_DIR</code>). It
+                is downloaded from huggingface.co the first time a transcription runs without an
+                ElevenLabs key; <code>VIBE_NO_MODEL_DOWNLOAD=1</code> turns that download off.
+              </li>
+              <li>
                 Retention is under your control: delete the project folder and{" "}
-                <code>~/.vibeframe/</code> to remove it all.
+                <code>~/.vibeframe/</code>, and the model folder, to remove it all.
               </li>
             </ul>
           </section>
@@ -116,8 +122,8 @@ export default function PrivacyPage() {
             </p>
             <p className="mt-2">
               Operations that do not name a provider (ffmpeg-based edits, media detection,
-              scene linting, rendering, local Kokoro TTS) run fully locally and send nothing
-              anywhere. Tool annotations in the MCP manifest mark which tools reach external
+              scene linting, rendering, local Kokoro TTS, local Whisper transcription) run fully
+              locally and send nothing anywhere. Tool annotations in the MCP manifest mark which tools reach external
               services (<code>openWorldHint</code>).
             </p>
           </section>

@@ -28,7 +28,7 @@ import {
 } from "./_shared/transcription.js";
 import { ApiKeyError, requireConfiguredApiKey } from "../utils/api-key.js";
 import { getAudioDuration } from "../utils/audio.js";
-import { translateTexts } from "./_shared/translate-texts.js";
+import { resolveTranslator, translateTexts } from "./_shared/translate-texts.js";
 import { parseTtsProviderName } from "./_shared/tts-providers.js";
 import { resolveTtsProvider } from "./_shared/tts-resolve.js";
 import type { ProviderErrorKind } from "@vibeframe/ai-providers";
@@ -42,9 +42,9 @@ export interface TranscribeOptions {
   language?: string;
   output?: string;
   format?: string;
-  /** Transcription provider: auto (default), elevenlabs, openai. */
+  /** Transcription provider: auto (default), elevenlabs, local. */
   provider?: string;
-  /** Key for the chosen provider; with auto, an OpenAI key. */
+  /** ElevenLabs key. */
   apiKey?: string;
 }
 
@@ -218,7 +218,7 @@ export interface DubOptions {
   voice?: string;
   /** TTS provider: auto (default), elevenlabs, gemini, kokoro. */
   tts?: string;
-  /** Transcription provider: auto (default), elevenlabs, openai. */
+  /** Transcription provider: auto (default), elevenlabs, local. */
   stt?: string;
   analyzeOnly?: boolean;
   output?: string;
@@ -240,7 +240,7 @@ export interface DubResult {
 const MAX_DUB_TEMPO = 1.5;
 
 /**
- * Dub speech to another language: transcribe (Scribe or Whisper), translate (Claude,
+ * Dub speech to another language: transcribe (Scribe or local Whisper), translate (Claude,
  * or OpenAI without an Anthropic key), speak each segment (any TTS
  * provider), and place each line at its segment's start time, speeding up
  * lines that would overrun their slot.
@@ -249,10 +249,11 @@ export async function executeDub(options: DubOptions): Promise<DubResult> {
   const { mediaPath, language, source, voice, analyzeOnly, output } = options;
   const absPath = resolve(process.cwd(), mediaPath);
   if (!existsSync(absPath)) return { success: false, error: `File not found: ${absPath}`, errorKind: "not-found" };
-  // Resolve every key before the first paid call (transcription), so a
-  // missing TTS key cannot surface only after transcription and translation
-  // ran. Missing keys throw ApiKeyError (API_KEY_MISSING).
+  // Resolve every key before the first step (transcription, which can be paid
+  // or take minutes here), so a missing translation or TTS key cannot
+  // surface only after it ran. Missing keys throw ApiKeyError (API_KEY_MISSING).
   const stt = await resolveSttProvider(parseSttProviderName(options.stt));
+  await resolveTranslator();
   const tts = analyzeOnly ? undefined : await resolveTtsProvider(parseTtsProviderName(options.tts));
 
   const workDir = await mkdtemp(join(tmpdir(), "vibe-dub-"));

@@ -16,7 +16,8 @@ import { join } from "node:path";
 import { Command } from "commander";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { FAKE_SCRIBE_TRANSCRIPT, createFakeProviderNetwork, jsonResponse, type FakeProviderNetwork } from "../testing/fake-provider-network.js";
+import { __setWhisperEngineForTests } from "@vibeframe/ai-providers";
+import { FAKE_SCRIBE_TRANSCRIPT, createFakeProviderNetwork, fakeWhisperEngine, jsonResponse, type FakeProviderNetwork } from "../testing/fake-provider-network.js";
 import { manifest } from "../tools/manifest/index.js";
 import { buildMcpDispatcher } from "../tools/adapters/mcp.js";
 import { registerHighlightsCommands } from "./ai-highlights.js";
@@ -36,7 +37,6 @@ vi.mock("node:os", async (importOriginal) => {
 const ANTHROPIC = "api.anthropic.com";
 const GEMINI = "generativelanguage.googleapis.com";
 const SCRIBE = "api.elevenlabs.io";
-const WHISPER = "api.openai.com";
 
 /** Claude's highlight picks for the fake transcript; the last one is below the 0.7 threshold. */
 const CLAUDE_HIGHLIGHTS = [
@@ -109,10 +109,12 @@ beforeEach(() => {
     .on("POST", ANTHROPIC, /^\/v1\/messages$/, () => claudeReply(CLAUDE_HIGHLIGHTS))
     .on("POST", GEMINI, /:generateContent$/, () => geminiReply("```json\n" + JSON.stringify(GEMINI_HIGHLIGHTS) + "\n```"));
   net.install();
+  __setWhisperEngineForTests(fakeWhisperEngine);
 });
 
 afterEach(() => {
   net?.uninstall();
+  __setWhisperEngineForTests(undefined);
   tempRoot.dir = undefined;
   process.env = { ...savedEnv };
   vi.restoreAllMocks();
@@ -243,7 +245,6 @@ describe.skipIf(!hasFfmpeg)("vibe remix highlights", () => {
       }
     `);
     expect(net.to(SCRIBE)).toHaveLength(1);
-    expect(net.to(WHISPER)).toHaveLength(0);
     expect(net.to(ANTHROPIC)).toHaveLength(1);
     expect(files()).toEqual(["hl.json"]);
     const saved = JSON.parse(normalize(readFileSync(join(dir, "hl.json"), "utf-8")));
@@ -294,16 +295,16 @@ describe.skipIf(!hasFfmpeg)("vibe remix highlights", () => {
     `);
   });
 
-  it("--stt openai transcribes an audio file with Whisper", async () => {
-    useKeys({ ELEVENLABS_API_KEY: "xi-fake", OPENAI_API_KEY: "sk-fake", ANTHROPIC_API_KEY: "sk-ant-fake" });
+  it("--stt local transcribes an audio file on this computer", async () => {
+    useKeys({ ELEVENLABS_API_KEY: "xi-fake", ANTHROPIC_API_KEY: "sk-ant-fake" });
 
-    const { exitCode, envelope } = await run(["highlights", audio, "--stt", "openai", "--criteria", "emotional", "--count", "1"], { json: true });
+    const { exitCode, envelope } = await run(["highlights", audio, "--stt", "local", "--criteria", "emotional", "--count", "1"], { json: true });
 
     expect(exitCode).toBeUndefined();
     expect(envelope).toMatchInlineSnapshot(`
       {
         "command": "remix highlights",
-        "costUsd": 0.00442,
+        "costUsd": 0.004,
         "data": {
           "criteria": "emotional",
           "highlights": [
@@ -328,7 +329,6 @@ describe.skipIf(!hasFfmpeg)("vibe remix highlights", () => {
         "warnings": [],
       }
     `);
-    expect(net.to(WHISPER)).toHaveLength(1);
     expect(net.to(SCRIBE)).toHaveLength(0);
     expect(files()).toEqual([]);
   });
@@ -766,7 +766,7 @@ describe.skipIf(!hasFfmpeg)("vibe remix auto-shorts", () => {
     expect(json.envelope).toMatchInlineSnapshot(`
       {
         "command": "remix auto-shorts",
-        "costUsd": 0.00442,
+        "costUsd": 0.004,
         "data": {
           "analyzeOnly": true,
           "aspect": "9:16",
@@ -792,9 +792,7 @@ describe.skipIf(!hasFfmpeg)("vibe remix auto-shorts", () => {
         "warnings": [],
       }
     `);
-    expect(net.to(WHISPER)).toHaveLength(1);
 
-    // Scribe for the human run: Whisper adds a dated shutdown warning.
     useKeys({ ELEVENLABS_API_KEY: "xi-fake" });
     const human = await run(["auto-shorts", video, "--analyze-only"]);
     expect(human.human).toMatchInlineSnapshot(`
@@ -987,7 +985,7 @@ describe.skipIf(!hasFfmpeg)("vibe remix auto-shorts", () => {
   });
 
   it("a missing key exits 4 API_KEY_MISSING before any request", async () => {
-    useKeys({ ANTHROPIC_API_KEY: "sk-ant-fake" });
+    useKeys({ ELEVENLABS_API_KEY: "xi-fake" });
 
     const { exitCode, error } = await run(["auto-shorts", video], { json: true });
 

@@ -49,7 +49,8 @@ describe("translateTexts", () => {
 
   it("throws ApiKeyError for a missing key, before any request", async () => {
     await expect(translateTexts(["x"], { targetLanguage: "ko" })).rejects.toBeInstanceOf(ApiKeyError);
-    await expect(translateTexts(["x"], { targetLanguage: "ko" })).rejects.toMatchObject({ envVar: "OPENAI_API_KEY" });
+    await expect(translateTexts(["x"], { targetLanguage: "ko" })).rejects.toMatchObject({ envVar: "ANTHROPIC_API_KEY or OPENAI_API_KEY" });
+    await expect(translateTexts(["x"], { targetLanguage: "ko", provider: "openai" })).rejects.toMatchObject({ envVar: "OPENAI_API_KEY" });
     await expect(translateTexts(["x"], { targetLanguage: "ko", provider: "claude" })).rejects.toMatchObject({
       envVar: "ANTHROPIC_API_KEY",
     });

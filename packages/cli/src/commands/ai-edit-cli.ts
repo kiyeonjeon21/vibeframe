@@ -16,7 +16,7 @@ import { existsSync } from 'node:fs';
 import { commandExists } from '../utils/exec-safe.js';
 import chalk from 'chalk';
 import { requireApiKey } from '../utils/api-key.js';
-import { STT_OPTION_HELP, requireSttProvider, sttLabel, sttOptionOrExit } from './_shared/transcription.js';
+import { STT_KEY_OPTION_HELP, STT_OPTION_HELP, requireSttProvider, sttLabel, sttOptionOrExit } from './_shared/transcription.js';
 import {
   executeSilenceCut,
   executeCaption,
@@ -186,7 +186,7 @@ No API key needed (FFmpeg only). Use --use-gemini for smart detection (requires 
 aiCommand
   .command("caption")
   .alias("cap")
-  .description("Transcribe and burn styled captions onto video (Scribe or Whisper + FFmpeg)")
+  .description("Transcribe and burn styled captions onto video (Scribe or local Whisper + FFmpeg)")
   .argument("<video>", "Video file path")
   .option("-o, --output <path>", "Output file path (default: <name>-captioned.<ext>)")
   .option("--style <style>", "Caption style: minimal, bold, outline, karaoke (default: bold)", "bold")
@@ -195,7 +195,7 @@ aiCommand
   .option("-l, --language <lang>", "Language code for transcription (e.g., en, ko)")
   .option("--position <pos>", "Caption position: top, center, bottom (default: bottom)", "bottom")
   .option("--stt <provider>", STT_OPTION_HELP, "auto")
-  .option("-k, --api-key <key>", "API key for --stt (with auto, an OpenAI key); or set ELEVENLABS_API_KEY / OPENAI_API_KEY")
+  .option("-k, --api-key <key>", STT_KEY_OPTION_HELP)
   .option("--dry-run", "Preview parameters without executing")
   .addHelpText("after", `
 Examples:
@@ -205,7 +205,7 @@ Examples:
   $ vibe ed cap video.mp4 -o out.mp4 --style karaoke     # Karaoke-style
   $ vibe ed cap video.mp4 --dry-run --json
 
-Requires: ELEVENLABS_API_KEY (Scribe) or OPENAI_API_KEY (Whisper) + FFmpeg`)
+Requires: FFmpeg. Transcribes with ElevenLabs Scribe (ELEVENLABS_API_KEY), or free on this computer with Whisper.`)
   .action(async (videoPath: string, options) => {
     const startedAt = Date.now();
     try {
@@ -265,7 +265,7 @@ Requires: ELEVENLABS_API_KEY (Scribe) or OPENAI_API_KEY (Whisper) + FFmpeg`)
 
       if (!result.success) {
         spinner.fail("Caption failed");
-        exitWithError(apiError(result.error || "Caption failed", true));
+        exitWithError(result.failure ?? apiError(result.error || "Caption failed", true));
       }
 
       spinner.succeed(chalk.green("Captions applied"));
@@ -593,7 +593,7 @@ aiCommand
 
 aiCommand
   .command("jump-cut")
-  .description("Remove filler words (um, uh, like, etc.) from video using word-level timestamps (Scribe or Whisper)")
+  .description("Remove filler words (um, uh, like, etc.) from video using word-level timestamps (Scribe or local Whisper)")
   .argument("<video>", "Video file path")
   .option("-o, --output <path>", "Output file path (default: <name>-jumpcut.<ext>)")
   .option("--fillers <words>", "Comma-separated filler words to detect")
@@ -601,7 +601,7 @@ aiCommand
   .option("-l, --language <lang>", "Language code for transcription (e.g., en, ko)")
   .option("--analyze-only", "Only detect fillers, don't cut")
   .option("--stt <provider>", STT_OPTION_HELP, "auto")
-  .option("-k, --api-key <key>", "API key for --stt (with auto, an OpenAI key); or set ELEVENLABS_API_KEY / OPENAI_API_KEY")
+  .option("-k, --api-key <key>", STT_KEY_OPTION_HELP)
   .option("--dry-run", "Preview parameters without executing")
   .action(async (videoPath: string, options) => {
     const startedAt = Date.now();
@@ -668,7 +668,7 @@ aiCommand
 
       if (!result.success) {
         spinner.fail("Jump cut failed");
-        exitWithError(apiError(result.error || "Jump cut failed", true));
+        exitWithError(result.failure ?? apiError(result.error || "Jump cut failed", true));
       }
 
       spinner.succeed(chalk.green("Filler detection complete"));

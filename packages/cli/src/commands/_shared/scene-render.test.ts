@@ -352,5 +352,6 @@ describe("executeSceneRender — Chrome-gated render", () => {
     expect(result.quality).toBe("draft");
     expect(result.format).toBe("mp4");
     expect((result.framesRendered ?? 0)).toBeGreaterThan(0);
-  }, 90_000);
+    // Software rendering: about 25 s alone, several times that while other suites use the CPU.
+  }, 180_000);
 });

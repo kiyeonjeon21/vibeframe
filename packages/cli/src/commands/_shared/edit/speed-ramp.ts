@@ -2,7 +2,7 @@
  * @module _shared/edit/speed-ramp
  * @description `executeSpeedRamp`, the one implementation of
  * `vibe edit speed-ramp`, shared by the CLI action and the `edit_speed_ramp`
- * MCP tool. Scribe or Whisper transcribes the audio, Claude plans speed keyframes,
+ * MCP tool. Scribe or local Whisper transcribes the audio, Claude plans speed keyframes,
  * FFmpeg applies the average speed.
  */
 
@@ -37,9 +37,9 @@ export interface SpeedRampOptions {
   language?: string;
   /** Anthropic key. */
   apiKey?: string;
-  /** Transcription provider: auto (default), elevenlabs, openai. */
+  /** Transcription provider: auto (default), elevenlabs, local. */
   stt?: string;
-  /** Key for the transcription provider (with auto, an OpenAI key). */
+  /** ElevenLabs key for transcription. */
   sttApiKey?: string;
   /** Step messages for a spinner. */
   onProgress?: (message: string) => void;

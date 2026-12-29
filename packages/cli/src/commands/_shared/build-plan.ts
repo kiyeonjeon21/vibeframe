@@ -45,6 +45,7 @@ import {
   type AssetFreshness,
 } from "./build-asset-metadata.js";
 import { augmentBackdropPrompt } from "./build-backdrop-prompt.js";
+import { resolveSttProvider } from "./transcription.js";
 import { TTS_PROVIDER_KEYS, asTtsProviderName, pickTtsProvider, unknownTtsProviderMessage } from "./tts-providers.js";
 import {
   beatCharacterNames,
@@ -177,10 +178,9 @@ export interface CreateBuildPlanOptions {
   skipKeyframe?: boolean;
   skipMusic?: boolean;
   /**
-   * Skip word-level transcription of narration. Recorded for plan fidelity;
-   * transcription is a negligible-cost step (~$0.002/beat) that only runs
-   * when a beat has narration and an ElevenLabs or OpenAI key is configured, so it is
-   * not itemised as a separate cost line.
+   * Skip word-level transcription of narration. It is a negligible cost
+   * (~$0.002/beat with Scribe, free with local Whisper), so it is not itemised
+   * as a separate cost line.
    */
   skipTranscript?: boolean;
   ttsProvider?: string;
@@ -279,7 +279,7 @@ function narrationExtension(provider: string): "mp3" | "wav" {
     ? speechAudioExtension(provider as SpeechGeneratorProvider)
     : "mp3";
 }
-/** Word-level transcription is ~$0.006/min (Whisper) or less (Scribe); a beat is ~10–20s. */
+/** Word-level transcription with Scribe is $0.22/hour and a beat is ~10-20s, so this is an upper bound. Local Whisper is free. */
 const TRANSCRIPT_COST_USD = 0.002;
 const SUPPORTED_BUILD_IMAGE_PROVIDERS = ["openai", "gemini", "grok"] as const;
 
@@ -695,9 +695,10 @@ export async function createBuildPlan(opts: CreateBuildPlanOptions): Promise<Bui
   });
   // Transcript stage: word timings for each narrated beat. Nearly free
   // but modeled so `--stage transcript` reports a non-zero, faithful estimate.
-  if (includeTranscript && !opts.skipNarration) {
+  if (includeTranscript && !opts.skipNarration && !opts.skipTranscript) {
     const narratedBeats = beats.filter((beat) => beat.assets.narration != null).length;
-    estimatedCostUsd += narratedBeats * TRANSCRIPT_COST_USD;
+    const { provider } = await resolveSttProvider("auto", { cwd: projectDir });
+    if (provider !== "local") estimatedCostUsd += narratedBeats * TRANSCRIPT_COST_USD;
   }
 
   providerResolution.push(...providerResolutionsForPlan(resolved, beats, opts, includeAssets));

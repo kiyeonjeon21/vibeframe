@@ -9,9 +9,10 @@ import { defaultModel } from "../catalog/catalog.js";
 import type { SpeechGenerator, SpeechRequest, SpeechResult, SpeechSynthesisOptions } from "../speech/contract.js";
 import { ProviderError } from "../shared/errors.js";
 import { splitSpeechText } from "../speech/split-text.js";
+import { modelRoot } from "../local-model/model-files.js";
 import { recordUsage } from "../usage/meter.js";
 import { resolveCatalogModel } from "../video/models.js";
-import { openKokoroChild } from "./child-process.js";
+import { openKokoroProcess } from "./kokoro-process.js";
 import type { KokoroFactory, KokoroModel } from "./runtime-types.js";
 import { encodeFloatWav } from "./wav.js";
 
@@ -117,13 +118,13 @@ async function loadKokoroRuntime(): Promise<KokoroRuntime> {
 
 /**
  * Load a kokoro-js that runs on onnxruntime-node, in a child process (see
- * child-process.ts). Under Electron (the Claude Desktop extension host)
+ * local-model/model-host.ts). Under Electron (the Claude Desktop extension host)
  * `process.execPath` is the app itself and not a Node to spawn, so there it
  * loads in this process.
  */
 function openNativeKokoro(entryUrl: string): Promise<KokoroFactory> {
   if (process.versions.electron) return importKokoro(entryUrl);
-  return openKokoroChild(entryUrl, () => {
+  return openKokoroProcess(entryUrl, () => {
     // The model died with its process; the next call loads a new one.
     modelPromise = null;
   });
@@ -195,7 +196,6 @@ export async function loadBundledKokoroRuntime(
   try {
     const { readFile, writeFile, mkdir } = await import("node:fs/promises");
     const { join, resolve } = await import("node:path");
-    const { homedir } = await import("node:os");
 
     const transformersDir = resolve(base, "node_modules", "@huggingface", "transformers");
     const ortDistDir = resolve(base, "node_modules", "onnxruntime-web", "dist");
@@ -216,7 +216,7 @@ export async function loadBundledKokoroRuntime(
       };
     };
 
-    const cacheRoot = join(homedir(), ".cache", "vibeframe", "models");
+    const cacheRoot = modelRoot();
     transformers.env.allowLocalModels = false;
     transformers.env.useCustomCache = true;
     transformers.env.customCache = {

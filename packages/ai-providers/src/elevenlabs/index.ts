@@ -14,7 +14,7 @@ export {
   type VoiceCloneOptions,
   type VoiceCloneResult,
 } from "./ElevenLabsProvider.js";
-export { ScribeTranscriber, scribeSegments, scribeWords, type ScribeToken } from "./ScribeTranscriber.js";
+export { ScribeTranscriber } from "./ScribeTranscriber.js";
 
 import { defineProvider } from "../define-provider.js";
 

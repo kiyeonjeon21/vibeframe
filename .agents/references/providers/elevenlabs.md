@@ -78,9 +78,9 @@ Pricing is the pay-as-you-go API page; subscription plans convert to credits dif
 - `GET /v1/usage/character-stats` is deprecated in favor of the workspace analytics endpoint (docs); we do not call it.
 - **Probe 2026-10-31 (live, under $0.001):** `vibe audio transcribe speech.wav -p elevenlabs` on 4 s of macOS `say` speech ("Um, so the paper boat drifts. It floats away, okay?") returned `language_code: "eng"` and word timings that became three SRT cues ("Um, so the paper boat drifts." / "It floats away." / "Okay?"): Scribe itself ends a sentence at "away". Words keep their punctuation (`"Um,"`), and `edit jump-cut --analyze-only --stt elevenlabs` found the fillers `Um,`, `so`, and `Okay?`.
 - **Scribe sends no segments.** `words[]` is one flat token list; we build caption segments from it (sentence punctuation, pauses of 0.8 s, speaker changes, 6 s soft / 12 s hard length).
-  Word tokens keep their punctuation (`"Um,"`, `"drifts."`), unlike Whisper's words; jump-cut strips punctuation before matching fillers.
+  Word tokens keep their punctuation (`"Um,"`, `"drifts."`), as local Whisper's do; jump-cut strips punctuation before matching fillers.
 - `tag_audio_events` is on unless sent as `false`, which would put `(laughter)` tokens into transcripts; we send `false` and also skip `audio_event` tokens.
-- `language_code` in the reply is ISO-639-3 (`eng`), while Whisper reports a language name (`english`); the hint we send may be ISO-639-1.
+- `language_code` in the reply is ISO-639-3 (`eng`), while local Whisper reports a two-letter code (`en`); the hint we send may be ISO-639-1.
 - `no_verbatim` would drop the filler words `edit jump-cut` looks for; we never send it.
 - The two size limits in the docs disagree (5.0 GB reference, 3 GB overview); we refuse over 3 GB before uploading.
 - ElevenLabs reports exhausted credits as 401 with `detail.status: quota_exceeded`; the message ("exceeds your quota") classifies it as `quota`, not `auth` (our code; not probed live).

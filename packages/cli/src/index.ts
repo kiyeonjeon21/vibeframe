@@ -212,6 +212,10 @@ program.hook("preAction", async (thisCommand, actionCommand) => {
     process.env.VIBE_OUTPUT_FIELDS = opts.fields;
   }
 
+  // A terminal that reports no width (docker run -t, script) sends the spinner
+  // into an endless loop, because it divides by the width.
+  if (process.stderr.columns === 0) process.stderr.columns = 80;
+
   // In JSON/quiet mode stdout carries only the command's product; any human
   // line a command prints goes to stderr instead of ahead of the envelope.
   if (isJsonMode() || isQuietMode()) {

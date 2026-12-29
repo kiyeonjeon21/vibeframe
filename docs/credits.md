@@ -49,12 +49,14 @@ SDK source. See [the models page](models.md) for the full list and per-provider
 notes.
 
 - Anthropic Claude (Opus / Sonnet / Haiku families)
-- OpenAI (GPT, gpt-image-2, Whisper)
+- OpenAI (GPT, gpt-image-2)
 - Google Gemini (text, Nano Banana images, Gemini Omni video)
 - xAI Grok / Grok Imagine
 - ElevenLabs (TTS, sound effects, voice clone, audio isolation)
 - Kokoro-82M via [`kokoro-js`](https://www.npmjs.com/package/kokoro-js)
   (Apache 2.0; local TTS fallback)
+- Whisper small (OpenAI, Apache 2.0) in the [ONNX export](https://huggingface.co/onnx-community/whisper-small_timestamped) with word timestamps, run by transformers.js
+  (local transcription fallback)
 - fal.ai (Seedance video models)
 - Runway (Gen-4.5 video)
 - Kling (v2.5/v3 video)

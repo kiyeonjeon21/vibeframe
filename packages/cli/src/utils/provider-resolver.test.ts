@@ -57,10 +57,10 @@ describe("provider registry — derived shapes match v0.67 hardcoded arrays", ()
     expect(getProvidersFor("speech").map((p) => p.name)).toEqual([...SPEECH_GENERATOR_PROVIDERS]);
   });
 
-  it("getProvidersFor('transcription') puts ElevenLabs Scribe before OpenAI Whisper", () => {
+  it("getProvidersFor('transcription') puts ElevenLabs Scribe before local Whisper", () => {
     expect(getProvidersFor("transcription")).toEqual([
       { name: "elevenlabs", envVar: "ELEVENLABS_API_KEY", label: "ElevenLabs" },
-      { name: "openai", envVar: "OPENAI_API_KEY", label: "OpenAI" },
+      { name: "local", envVar: null, label: "Whisper (local)" },
     ]);
   });
 
@@ -101,9 +101,6 @@ describe("provider registry — derived shapes match v0.67 hardcoded arrays", ()
       OPENAI_API_KEY: [
         "generate image -p openai",
         "edit image -p openai",
-        "audio transcribe",
-        "edit caption",
-        "edit jump-cut",
       ],
       ANTHROPIC_API_KEY: [
         "generate motion",

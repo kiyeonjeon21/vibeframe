@@ -1,7 +1,15 @@
-export * from "./WhisperProvider.js";
+export { LocalWhisperTranscriber, __setWhisperEngineForTests } from "./LocalWhisperTranscriber.js";
+export type { WhisperChunk, WhisperEngine, WhisperImpression } from "./whisper-engine.js";
+export { WHISPER_MODEL } from "./whisper-model.js";
 
-// No defineProvider call here — Whisper transcription is an
-// implementation detail of the user-facing "openai" provider (declared
-// in `../openai/index.ts` with kinds including "transcription").
-// `WhisperProvider` is the class instance; the metadata layer stays at
-// the user-facing id level.
+import { defineProvider } from "../define-provider.js";
+
+// Whisper runs locally with no API key: the transcription that is always
+// there when ElevenLabs Scribe has no key.
+defineProvider({
+  id: "local",
+  label: "Whisper (local)",
+  apiKey: null,
+  kinds: ["transcription"],
+  resolverPriority: { transcription: 2 },
+});

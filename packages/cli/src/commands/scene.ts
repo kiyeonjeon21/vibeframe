@@ -22,7 +22,6 @@ import { resolve, relative, dirname } from "node:path";
 import { mkdir, readFile, writeFile, access, copyFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import chalk from "chalk";
-import ora from "ora";
 import { createImageGenerator } from "@vibeframe/ai-providers";
 import { resolveTtsProvider } from "./_shared/tts-resolve.js";
 import { parseTtsProviderName, type TtsProviderName } from "./_shared/tts-providers.js";
@@ -53,7 +52,7 @@ import { runProjectLint, rootExists, type ProjectLintResult } from "./_shared/sc
 // themselves live in _shared/ and are still consumed by the top-level
 // commands and the manifest tools.
 import { prepareStage, STAGE_RUNTIME, type PreparedStage } from "./_shared/stage/stage.js";
-import { exitWithError, failureFromError, generalError, usageError, lookupCostEstimateUpperBound, outputSuccess, isJsonMode, type StructuredError } from "./output.js";
+import { exitWithError, failureFromError, generalError, usageError, lookupCostEstimateUpperBound, outputSuccess, spinner as createSpinner, isJsonMode, type StructuredError } from "./output.js";
 import { actualCostSince, roundUsd } from "./_shared/actual-cost.js";
 import { estimateImageCostUsd } from "./_shared/image-cost.js";
 import { requireApiKey } from "../utils/api-key.js";
@@ -68,7 +67,7 @@ import {
   transcribeNarrationWords,
   beatTranscriptRelPath,
 } from "./_shared/transcribe-narration.js";
-import { findSttProvider, sttLabel } from "./_shared/transcription.js";
+import { resolveSttProvider, sttLabel } from "./_shared/transcription.js";
 import { executeSceneSubmit } from "./_shared/scene-submit.js";
 import { executeSceneRepair } from "./_shared/scene-repair.js";
 import {
@@ -582,7 +581,7 @@ sceneCommand
       return;
     }
 
-    const spinner = isJsonMode() ? null : ora(`Adding scene "${name}"...`).start();
+    const spinner = isJsonMode() ? null : createSpinner(`Adding scene "${name}"...`).start();
 
     try {
       const result = await executeSceneAdd({
@@ -949,38 +948,32 @@ export async function executeSceneAdd(opts: SceneAddOptions): Promise<SceneAddRe
   }
 
   // -- Word-level transcribe ------------------------------------------------
-  // Auto-runs whenever we have audio + an ElevenLabs or OpenAI key (Scribe
-  // first, as `--stt auto` everywhere else). The transcript JSON
+  // Runs whenever we have audio (Scribe with an ElevenLabs key, else Whisper
+  // on this computer, as `--stt auto` everywhere else). The transcript JSON
   // mirrors the Hyperframes shape so a future emitSceneHtml (C5) can drive
   // GSAP word-sync from it. Failure is non-fatal — narration still plays,
   // we just lose word-level animation timing.
   let transcriptRelPath: string | undefined;
   let transcriptWordCount: number | undefined;
+  let transcriptProblem: string | undefined;
   let transcriptWords: { text: string; start: number; end: number }[] | undefined;
 
   if (audioAbsPath && !opts.skipTranscribe) {
-    const stt = await findSttProvider("auto", { cwd: projectDir });
-    if (!stt) {
-      opts.onProgress?.(
-        "Skipping transcribe (neither ELEVENLABS_API_KEY nor OPENAI_API_KEY set - narration plays but word-sync unavailable)"
-      );
+    const stt = await resolveSttProvider("auto", { cwd: projectDir });
+    opts.onProgress?.(`Transcribing narration (${sttLabel(stt.provider)} word-level)...`);
+    const { words, problem } = await transcribeNarrationWords(audioAbsPath, {
+      ...stt,
+      language: opts.transcribeLanguage,
+    });
+    if (words.length > 0) {
+      transcriptRelPath = beatTranscriptRelPath(id);
+      const transcriptAbs = resolve(projectDir, transcriptRelPath);
+      await writeFile(transcriptAbs, JSON.stringify(words, null, 2), "utf-8");
+      transcriptWordCount = words.length;
+      transcriptWords = words;
     } else {
-      opts.onProgress?.(`Transcribing narration (${sttLabel(stt.provider)} word-level)...`);
-      const words = await transcribeNarrationWords(audioAbsPath, {
-        ...stt,
-        language: opts.transcribeLanguage,
-      });
-      if (words.length > 0) {
-        transcriptRelPath = beatTranscriptRelPath(id);
-        const transcriptAbs = resolve(projectDir, transcriptRelPath);
-        await writeFile(transcriptAbs, JSON.stringify(words, null, 2), "utf-8");
-        transcriptWordCount = words.length;
-        transcriptWords = words;
-      } else {
-        opts.onProgress?.(
-          "Transcribe produced no word timings — narration plays without word-sync"
-        );
-      }
+      transcriptProblem = `No word timings, so the narration plays without word-sync: ${problem ?? "no words were heard"}`;
+      opts.onProgress?.(transcriptProblem);
     }
   }
 
@@ -1162,7 +1155,10 @@ export async function executeSceneAdd(opts: SceneAddOptions): Promise<SceneAddRe
     audioPath: audioAbsPath ? relative(process.cwd(), audioAbsPath) || audioAbsPath : undefined,
     imagePath: imageAbsPath ? relative(process.cwd(), imageAbsPath) || imageAbsPath : undefined,
     stageModels: prepared ? [...new Set(prepared.stage.models.map((model) => model.src))] : undefined,
-    warnings: prepared?.warnings,
+    warnings:
+      prepared?.warnings || transcriptProblem
+        ? [...(prepared?.warnings ?? []), ...(transcriptProblem ? [transcriptProblem] : [])]
+        : undefined,
     lottiePath: lottieAbsPath ? relative(process.cwd(), lottieAbsPath) || lottieAbsPath : undefined,
     storyboardPath,
     storyboardSynced,
@@ -1204,7 +1200,7 @@ sceneCommand
       );
     }
 
-    const spinner = isJsonMode() ? null : ora("Linting scenes...").start();
+    const spinner = isJsonMode() ? null : createSpinner("Linting scenes...").start();
     let result: ProjectLintResult;
     try {
       result = await runProjectLint({ projectDir, rootRel: target.rootRel, fix: !!options.fix });
@@ -1297,7 +1293,7 @@ sceneCommand
 
     const spinner = isJsonMode()
       ? null
-      : ora(options.dryRun ? "Checking repairable scene issues..." : "Repairing scenes...").start();
+      : createSpinner(options.dryRun ? "Checking repairable scene issues..." : "Repairing scenes...").start();
     let result;
     try {
       result = await executeSceneRepair({

@@ -1,7 +1,7 @@
 /**
  * @module manifest/audio
  * @description Audio post-processing tools.
- *   audio_transcribe (Scribe or Whisper), audio_isolate (ElevenLabs vocals isolation),
+ *   audio_transcribe (Scribe or local Whisper), audio_isolate (ElevenLabs vocals isolation),
  *   audio_clone_voice (ElevenLabs IVC), audio_dub (transcription + translation + any TTS),
  *   audio_duck (FFmpeg sidechain).
  */
@@ -27,7 +27,7 @@ export const audioTranscribeTool = defineTool({
   title: "Transcribe Audio",
   annotations: { readOnly: false, openWorld: true },
   description:
-    `Transcribe audio with ElevenLabs Scribe or OpenAI Whisper. Outputs text, SRT, or VTT. ${STT_KEYS_TEXT}; auto prefers Scribe.`,
+    `Transcribe audio. Outputs text, SRT, or VTT. ${STT_KEYS_TEXT}.`,
   schema: z.object({
     audioPath: z.string().describe("Input audio file path"),
     language: z.string().optional().describe("Language code (e.g., en, ko)"),
@@ -119,7 +119,7 @@ export const audioDubTool = defineTool({
   title: "Dub Audio to Another Language",
   annotations: { readOnly: false, openWorld: true },
   description:
-    `Dub audio/video to another language: transcribe (Scribe or Whisper), translate (Claude, or OpenAI without an Anthropic key), speak each line with a TTS provider, and place it at its original time. ${STT_KEYS_TEXT}.`,
+    `Dub audio/video to another language: transcribe (Scribe or local Whisper), translate (Claude, or OpenAI without an Anthropic key), speak each line with a TTS provider, and place it at its original time. ${STT_KEYS_TEXT}.`,
   schema: z.object({
     mediaPath: z.string().describe("Input media file (video or audio)"),
     language: z.string().describe("Target language code (e.g., es, ko, ja)"),

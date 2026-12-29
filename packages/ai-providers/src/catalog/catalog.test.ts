@@ -54,7 +54,7 @@ describe("model catalog", () => {
     expect(findModel("gemini", "image", undefined)?.id).toBe(defaultModel("gemini", "image").id);
     expect(findModel("kling", "video", "v9")).toBeUndefined();
     expect(modelAliases("grok", "video")).toEqual(["1.5", "lite", "1.5-lite", "classic"]);
-    expect(listModels({ kind: "transcription" }).map((m) => m.id)).toEqual(["scribe_v2", "whisper-1"]);
+    expect(listModels({ kind: "transcription" }).map((m) => m.id)).toEqual(["scribe_v2", "onnx-community/whisper-small_timestamped"]);
   });
 
   it("points every several-views endpoint at a model of the same provider, and gives it no alias", () => {

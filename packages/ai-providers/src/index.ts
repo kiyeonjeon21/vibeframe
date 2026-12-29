@@ -36,7 +36,9 @@ export {
 } from "./define-provider.js";
 
 // Individual providers
-export { WhisperProvider, whisperProvider } from "./whisper/index.js";
+export { WHISPER_MODEL, __setWhisperEngineForTests } from "./whisper/index.js";
+export type { WhisperChunk, WhisperEngine, WhisperImpression } from "./whisper/index.js";
+export { isModelDownloaded, megabytes, modelBytes, type ModelDownloadEvent } from "./local-model/model-files.js";
 export {
   GEMINI_AGENT_DEFAULT_TEXT_MODEL,
   GEMINI_DEFAULT_TEXT_MODEL,

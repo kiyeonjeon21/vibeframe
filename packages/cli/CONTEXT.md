@@ -147,7 +147,7 @@ vibe setup --show     # current state
 
 # Or set env vars (loaded from .env automatically)
 export GOOGLE_API_KEY="..."        # Gemini (image, video, inspect)
-export OPENAI_API_KEY="..."        # Whisper, DALL-E, GPT
+export OPENAI_API_KEY="..."        # GPT Image, GPT
 export ANTHROPIC_API_KEY="..."     # Claude (storyboard, grading)
 export XAI_API_KEY="..."           # Grok
 export FAL_API_KEY="..."           # Seedance video (default)
@@ -248,7 +248,7 @@ Use `legacy` commands only for compatibility and inspect `replacement` first.
 | `generate`              | Always `--dry-run` first. Costs money. `-p` selects provider; default routes via key availability. `--no-wait` returns local job ids. `generate model` makes a GLB from an image or several views, and `generate rig` gives one a skeleton.                                                                              |
 | `edit`                  | FFmpeg-only leaves (silence-cut, fade, noise-reduce, text-overlay, interpolate) and `edit model` (3D, GLB) are free. caption/grade/reframe/image need API keys.                                                                               |
 | `inspect`               | `inspect project`, `inspect render --cheap` and `inspect model` (3D, GLB) are local. Use `inspect render --ai` for final Gemini critique; Gemini media/review calls are low cost.                                                             |
-| `audio`                 | `transcribe` low cost (Whisper). `dub` is full pipeline (medium-high). `duck` is free.                                                                                                                             |
+| `audio`                 | `transcribe` low cost (Scribe) or free (local Whisper). `dub` is full pipeline (medium-high). `duck` is free.                                                                                                                             |
 | `remix`                 | **Confirm with user.** Multi-step, high cost ($5–50+). Always `--dry-run`.                                                                                                                                         |
 | `detect`                | Free, FFmpeg only. No keys.                                                                                                                                                                                        |
 | `scene`                 | `lint` and `list-styles` free; `add` may invoke TTS + image-gen.                                                                                                                                                   |
