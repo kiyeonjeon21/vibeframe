@@ -50,8 +50,8 @@ describe("priceRecord", () => {
     const tts = record({ provider: "gemini", kind: "speech", model: "gemini-3.8-flash-tts", amount: { unit: "seconds", count: 90 } });
     expect(priceRecord(tts, NOV_2026)).toBeCloseTo(1.5 * 0.0135, 12);
     expect(priceRecord(tts, FEB_2027)).toBeCloseTo(1.5 * 0.027, 12);
-    const scribe = record({ provider: "elevenlabs", kind: "transcription", model: "scribe_v2", amount: { unit: "seconds", count: 1_800 } });
-    expect(priceRecord(scribe)).toBeCloseTo(0.5 * 0.22, 12);
+    const scribe = record({ provider: "elevenlabs", kind: "transcription", model: "scribe_v3", amount: { unit: "seconds", count: 1_800 } });
+    expect(priceRecord(scribe)).toBeCloseTo(0.5 * 0.2, 12);
     const music = record({ provider: "elevenlabs", kind: "music", model: "music_v2_5", amount: { unit: "seconds", count: 30 } });
     expect(priceRecord(music)).toBeCloseTo(0.5 * 0.15, 12);
     const whisper = record({ provider: "local", kind: "transcription", model: "onnx-community/whisper-small_timestamped", amount: { unit: "seconds", count: 120 } });
@@ -99,9 +99,9 @@ describe("priceUsage", () => {
 
   it("flags a priced record whose amount was inferred", () => {
     const cost = priceUsage([
-      record({ provider: "elevenlabs", kind: "transcription", model: "scribe_v2", amount: { unit: "seconds", count: 36 }, estimated: true }),
+      record({ provider: "elevenlabs", kind: "transcription", model: "scribe_v3", amount: { unit: "seconds", count: 36 }, estimated: true }),
     ]);
-    expect(cost).toMatchObject({ costUsd: Number((0.01 * 0.22).toFixed(6)), estimated: true, unpriced: [] });
+    expect(cost).toMatchObject({ costUsd: Number((0.01 * 0.2).toFixed(6)), estimated: true, unpriced: [] });
   });
 });
 
@@ -190,10 +190,10 @@ describe("audio duration", () => {
     const wav = pcmToWav({ sampleRate: 16_000, channels: 1, bitsPerSample: 16, data: new Uint8Array(64_000) });
     const unknown = new Uint8Array([1, 2, 3]);
     const { usage } = await meterUsage(async () => {
-      recordTranscriptionUsage({ provider: "elevenlabs", model: "scribe_v2", reportedSeconds: 12.5, audio: wav });
-      recordTranscriptionUsage({ provider: "elevenlabs", model: "scribe_v2", audio: wav, lastTimestamp: 1 });
-      recordTranscriptionUsage({ provider: "elevenlabs", model: "scribe_v2", audio: unknown, lastTimestamp: 3.7 });
-      recordTranscriptionUsage({ provider: "elevenlabs", model: "scribe_v2", audio: unknown });
+      recordTranscriptionUsage({ provider: "elevenlabs", model: "scribe_v3", reportedSeconds: 12.5, audio: wav });
+      recordTranscriptionUsage({ provider: "elevenlabs", model: "scribe_v3", audio: wav, lastTimestamp: 1 });
+      recordTranscriptionUsage({ provider: "elevenlabs", model: "scribe_v3", audio: unknown, lastTimestamp: 3.7 });
+      recordTranscriptionUsage({ provider: "elevenlabs", model: "scribe_v3", audio: unknown });
     });
     expect(usage.map((r) => [r.amount, r.estimated ?? false])).toEqual([
       [{ unit: "seconds", count: 12.5 }, false],

@@ -145,7 +145,7 @@ describe("vibe audio transcribe", () => {
     const { exitCode, result } = await runCli(audioCommand, ["transcribe", audio, "-p", "elevenlabs", "-o", join(dir, "a.srt")]);
 
     expect(exitCode).toBeUndefined();
-    const price = listPrice("elevenlabs", "transcription", "scribe_v2");
+    const price = listPrice("elevenlabs", "transcription", "scribe_v3");
     expect(price.per).toBe("hour");
     expect(result.costUsd).toBe(roundUsd((4.2 / 3600) * price.usd));
     expect(result).not.toHaveProperty("costEstimated");
@@ -171,7 +171,7 @@ describe("vibe audio transcribe", () => {
     net.on("POST", "api.elevenlabs.io", /^\/v1\/speech-to-text$/, () => jsonResponse(withoutDuration));
     const { result } = await runCli(audioCommand, ["transcribe", audio, "-p", "elevenlabs", "-o", join(dir, "c.srt")]);
 
-    const price = listPrice("elevenlabs", "transcription", "scribe_v2");
+    const price = listPrice("elevenlabs", "transcription", "scribe_v3");
     expect(result.costUsd).toBe(roundUsd((3.7 / 3600) * price.usd));
     expect(result.costEstimated).toBe(true);
   });
@@ -200,7 +200,7 @@ describe("MCP tool results", () => {
       call("audio_transcribe", { audioPath: audio, provider: "elevenlabs", output: join(dir, "a.srt") }),
       call("generate_narration", { text: TEXT, provider: "elevenlabs", output: join(dir, "n2.mp3") }),
     ]);
-    expect(scribe.costUsd).toBe(roundUsd((4.2 / 3600) * listPrice("elevenlabs", "transcription", "scribe_v2").usd));
+    expect(scribe.costUsd).toBe(roundUsd((4.2 / 3600) * listPrice("elevenlabs", "transcription", "scribe_v3").usd));
     expect(narration.costUsd).toBe(roundUsd((TEXT.length / 1000) * listPrice("elevenlabs", "speech", "eleven_v3").usd));
   });
 

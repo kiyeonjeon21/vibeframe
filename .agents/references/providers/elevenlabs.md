@@ -6,7 +6,7 @@ models_endpoint: none
 models_in_use:
   - eleven_v3                   # TTS default
   - music_v2_5                  # music
-  - scribe_v2                   # transcription, `--stt auto` first choice
+  - scribe_v3                   # transcription, `--stt auto` first choice
 models_recommended: []          # eleven_v4 is documented for Text to Dialogue; probe /text-to-speech before switching
 ---
 
@@ -34,9 +34,10 @@ Sound effect, music, and Scribe models are not in that listing.
 | `music_v2_5` | music | GA in API 2026-09-14 | $0.15 / minute | Highest quality; composition plans, inpainting (docs). |
 | `music_v2` | music | GA in API 2026-06-15 | $0.15 / minute | Uses a different composition plan schema from v1 (docs). |
 | `music_v1` | music | GA, "outclassed" | $0.15 / minute | **Our model**, and still the API default `model_id` (docs). |
-| `scribe_v2` | STT | GA | $0.22 / hour | **In use** (`--stt`). 90+ languages, word-level timestamps (`timestamps_granularity: word`), diarization up to 32 speakers, keyterms (docs). |
-| `scribe_v2_realtime` | STT realtime | GA | $0.39 / hour | WebSocket, about 150 ms latency (docs); not used. |
-| `scribe_v1` | STT | removed 2026-07-09 | - | Migrate to `scribe_v2` (docs). |
+| `scribe_v3` | STT | GA | $0.20 / hour | **In use** (`--stt`). Same request and reply as v2, 27% fewer word errors on FLEURS, adds `numbers_format` and `secondary_language_codes` (docs, probe). |
+| `scribe_v2` | STT | GA | $0.20 / hour, was $0.22 | Used until 2026-12-29 (docs). |
+| `scribe_v2_realtime` | STT realtime | GA | $0.22 / hour | WebSocket, about 150 ms latency (docs); not used. |
+| `scribe_v1` | STT | removed 2026-07-09 | - | Requests that name it are answered by `scribe_v3` at its price (docs). |
 
 Pricing is the pay-as-you-go API page; subscription plans convert to credits differently (docs).
 
@@ -52,7 +53,7 @@ Pricing is the pay-as-you-go API page; subscription plans convert to credits dif
 - Instant voice clone: `POST /v1/voices/add`, multipart `name`, `files[]`, optional `description`, `labels`, `remove_background_noise`; returns `voice_id` (docs).
 - STT: `POST /v1/speech-to-text`, multipart (docs):
   - `model_id` (required), and exactly one of `file`, `source_url` (HTTPS, YouTube/TikTok allowed, under 2 GB), or the deprecated `cloud_storage_url`.
-  - Optional: `language_code` (ISO-639-1 or -3; auto-detected when omitted), `timestamps_granularity` (`none`, `word`, `character`), `tag_audio_events` (bool), `diarize` (bool), `num_speakers` (1-32), `diarization_threshold`, `keyterms` (up to 1,000, +20% cost), `file_format` (`pcm_s16le_16` or `other`), `use_multi_channel` (up to 5 channels, each billed in full), `no_verbatim` (scribe_v2 only, drops fillers and false starts), `temperature`, `seed`, `webhook`, `entity_detection`/`entity_redaction`, `transcript_edit` (+30%), `detect_speaker_roles` (+10%).
+  - Optional: `language_code` (ISO-639-1 or -3; auto-detected when omitted), `timestamps_granularity` (`none`, `word`, `character`), `tag_audio_events` (bool), `diarize` (bool), `num_speakers` (1-32), `diarization_threshold`, `keyterms` (up to 1,000, +20% cost), `file_format` (`pcm_s16le_16` or `other`), `use_multi_channel` (up to 5 channels, each billed in full), `no_verbatim` (drops fillers and false starts), `temperature`, `seed`, `webhook`, `entity_detection`/`entity_redaction`, `transcript_edit` (+30%), `detect_speaker_roles` (+10%).
   - Synchronous 200 body: `{language_code, language_probability, text, words[], transcription_id, audio_duration_secs}`; each `words[]` entry is `{text, type: word|spacing|audio_event, start, end, speaker_id, logprob, characters?}`, with `start`/`end` in seconds and nullable.
   - Multichannel returns `{transcripts: [...]}`; `webhook: true` returns 202 instead of a transcript.
   - Limits: upload under 5.0 GB in the API reference, 3 GB in the capability overview; at least 100 ms of audio; up to 10 hours. Billed by audio duration (docs).
@@ -77,6 +78,10 @@ Pricing is the pay-as-you-go API page; subscription plans convert to credits dif
 - Flash v2.5 does not normalize numbers by default; Multilingual v2 does better on phone numbers and dates (docs).
 - `GET /v1/usage/character-stats` is deprecated in favor of the workspace analytics endpoint (docs); we do not call it.
 - **Probe 2026-10-31 (live, under $0.001):** `vibe audio transcribe speech.wav -p elevenlabs` on 4 s of macOS `say` speech ("Um, so the paper boat drifts. It floats away, okay?") returned `language_code: "eng"` and word timings that became three SRT cues ("Um, so the paper boat drifts." / "It floats away." / "Okay?"): Scribe itself ends a sentence at "away". Words keep their punctuation (`"Um,"`), and `edit jump-cut --analyze-only --stt elevenlabs` found the fillers `Um,`, `so`, and `Okay?`.
+- **Probe 2026-12-29 (live, $0.006):** the same request to `scribe_v3` and `scribe_v2` on three synthesized clips returned the same fields and token types, word starts 49-123 ms (median) from the truth, and kept `Um,` and `Uh,` without `no_verbatim`.
+  English was exact in both; v3 misheard one syllable in one Korean sentence that v2 got right, and was right in a 54-second Korean clip.
+  v3 returned an empty transcript for 12 s of noise, and is billed for it.
+  Without `numbers_format`, v3 wrote spoken Korean numbers as digits ("다섯 시" as "5시").
 - **Scribe sends no segments.** `words[]` is one flat token list; we build caption segments from it (sentence punctuation, pauses of 0.8 s, speaker changes, 6 s soft / 12 s hard length).
   Word tokens keep their punctuation (`"Um,"`, `"drifts."`), as local Whisper's do; jump-cut strips punctuation before matching fillers.
 - `tag_audio_events` is on unless sent as `false`, which would put `(laughter)` tokens into transcripts; we send `false` and also skip `audio_event` tokens.
@@ -101,8 +106,8 @@ Pricing is the pay-as-you-go API page; subscription plans convert to credits dif
 - `packages/cli/src/commands/generate/sound-effect.ts` L82 help text "0.5-22".
 - `packages/cli/src/commands/audio.ts` L165, L241, L353, L605 and `packages/cli/src/commands/ai-audio.ts` L117-304: voices, isolation, clone, dub.
 - `packages/cli/src/utils/key-live-test.ts` L90 key check via `GET /v1/user`.
-- `packages/ai-providers/src/elevenlabs/ScribeTranscriber.ts`: `ScribeTranscriber` behind the transcription contract; `model_id` from the catalog (`scribe_v2`), always `timestamps_granularity=word` and `tag_audio_events=false`, `language_code` when a hint is given, `xi-api-key` header, 30 minute timeout; `scribeSegments` / `scribeWords` map tokens to the contract.
-- `packages/cli/src/commands/_shared/transcription.ts`: `--stt auto|elevenlabs|openai` (`-p` on `audio transcribe`); `auto` follows `getProvidersFor("transcription")` (ElevenLabs priority 1, OpenAI 2).
+- `packages/ai-providers/src/elevenlabs/ScribeTranscriber.ts`: `ScribeTranscriber` behind the transcription contract; `model_id` from the catalog (`scribe_v3`), always `timestamps_granularity=word` and `tag_audio_events=false`, `language_code` when a hint is given, `xi-api-key` header, 30 minute timeout; `transcription/tokens.ts` maps tokens to the contract.
+- `packages/cli/src/commands/_shared/transcription.ts`: `--stt auto|elevenlabs|local` (`-p` on `audio transcribe`); `auto` follows `getProvidersFor("transcription")` (ElevenLabs priority 1, local Whisper 2).
 - Cost metering (code): TTS records the characters sent; music records the requested `music_length_ms`; sound effects record `duration_seconds`, or the returned MP3's length at its frame bitrate (marked estimated) when the model picks the length; Scribe records `audio_duration_secs`, which is what it bills. Audio isolation is recorded, but this file lists no price for it (not checked on the pricing page), so the catalog cannot price it and it reports the tier upper bound with `costEstimated: true`. Instant voice cloning records nothing and reports 0: this file lists no per-call price for it either; check the pricing page before relying on that.
 
 ## Recommended changes
@@ -118,7 +123,7 @@ Pricing is the pay-as-you-go API page; subscription plans convert to credits dif
 
 ## Sources
 
-Opened 2026-10-04, except where marked 2026-10-28.
+Opened 2026-10-04, except where marked.
 
 - https://elevenlabs.io/docs/overview/models.md
 - https://elevenlabs.io/docs/overview/capabilities/text-to-speech/eleven-v4.md
@@ -127,8 +132,9 @@ Opened 2026-10-04, except where marked 2026-10-28.
 - https://elevenlabs.io/docs/api-reference/text-to-dialogue/convert.md
 - https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert.md
 - https://elevenlabs.io/docs/api-reference/music/compose.md
-- https://elevenlabs.io/docs/api-reference/speech-to-text/convert.md (2026-10-28)
-- https://elevenlabs.io/docs/overview/capabilities/speech-to-text.md (2026-10-28)
+- https://elevenlabs.io/docs/api-reference/speech-to-text/convert.md (2026-12-29)
+- https://elevenlabs.io/docs/overview/capabilities/speech-to-text.md (2026-12-29)
 - https://elevenlabs.io/docs/api-reference/voices/ivc/create.md
-- https://elevenlabs.io/pricing/api (2026-10-28: Scribe v2 $0.22 / hour, Scribe v2 Realtime $0.39 / hour)
+- https://elevenlabs.io/pricing/api (2026-12-29: Scribe v3 and v2 $0.20 / hour, v3 Live and v2 Realtime $0.22 / hour)
+- https://elevenlabs.io/docs/changelog.md (2026-12-29, Scribe v3 entry)
 - `GET https://api.elevenlabs.io/v1/models` (probe)

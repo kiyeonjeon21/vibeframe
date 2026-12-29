@@ -163,7 +163,7 @@ export const MODEL_CATALOG: readonly ModelSpec[] = [
   { id: "onnx-community/Kokoro-82M-v1.0-ONNX", provider: "kokoro", kind: "speech", label: "Kokoro 82M", aliases: ["kokoro"], default: true, status: "ga", price: { usd: 0, per: "1K characters" }, note: "Runs locally; ~90 MB download on first use" },
   { id: "music_v2_5", provider: "elevenlabs", kind: "music", label: "ElevenLabs Music v2.5", default: true, status: "ga", price: { usd: 0.15, per: "minute" } },
   { id: "eleven_text_to_sound_v2", provider: "elevenlabs", kind: "sound-effect", label: "ElevenLabs Sound Effects v2", default: true, status: "ga", price: { usd: 0.12, per: "minute" }, note: "0.5-30 s" },
-  { id: "scribe_v2", provider: "elevenlabs", kind: "transcription", label: "ElevenLabs Scribe v2", aliases: ["scribe"], default: true, status: "ga", price: { usd: 0.22, per: "hour" }, note: "Word timestamps; first choice of `--stt auto` when ELEVENLABS_API_KEY is set" },
+  { id: "scribe_v3", provider: "elevenlabs", kind: "transcription", label: "ElevenLabs Scribe v3", aliases: ["scribe"], default: true, status: "ga", price: { usd: 0.20, per: "hour" }, note: "Word timestamps; first choice of `--stt auto` when ELEVENLABS_API_KEY is set" },
   { id: "onnx-community/whisper-small_timestamped", provider: "local", kind: "transcription", label: "Whisper small", aliases: ["whisper-small"], default: true, status: "ga", price: { usd: 0, per: "minute" }, note: "Runs locally; ~250 MB download on first use; word timestamps" },
 ];
 

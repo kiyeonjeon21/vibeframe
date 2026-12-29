@@ -6,7 +6,7 @@
  * through here.
  *
  * Providers:
- *   - **elevenlabs** - Scribe v2, word timestamps. First choice of `auto`
+ *   - **elevenlabs** - Scribe v3, word timestamps. First choice of `auto`
  *     whenever `ELEVENLABS_API_KEY` is set.
  *   - **local** - Whisper on this computer: no key, no cost, about 250 MB
  *     downloaded on first use. What `auto` falls back to.
