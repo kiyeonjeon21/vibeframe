@@ -28,7 +28,7 @@ const usdString = z
   .string()
   .refine(isUsdString, { message: "must be a non-negative decimal string with at most 6 decimals, such as \"10.00\"" });
 
-const nonEmptyList = <T extends z.ZodTypeAny>(item: T) => z.array(item).min(1);
+const nonEmptyList = <T extends z.ZodType>(item: T) => z.array(item).min(1);
 
 export const policySchema = z
   .object({

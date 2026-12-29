@@ -192,6 +192,21 @@ async function smokePackedMcpServer(pkgDir: string): Promise<void> {
   }
 }
 
+/** The Claude Desktop extension carries the MCP SDK and zod inside its bundle, so it can break when the npm build works. */
+async function smokeExtensionBundle(pkgDir: string): Promise<void> {
+  const tmp = await mkdtemp(join(tmpdir(), "vibeframe-mcp-extension-"));
+  try {
+    const script = `import { buildServerBundle } from "./build.js"; await buildServerBundle({ outDir: ${JSON.stringify(join(tmp, "server"))}, bundleHostDeps: true });`;
+    execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: pkgDir, stdio: ["ignore", "ignore", "inherit"] });
+    await smokeMcpCommand("extension mcp server", process.execPath, [join(tmp, "server/index.js")], tmp, {
+      // pnpm's INIT_CWD, the repository, would win over the working directory.
+      env: { ...process.env, INIT_CWD: tmp },
+    });
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
 const cliDir = resolve(root, "packages/cli");
 const mcpDir = resolve(root, "packages/mcp-server");
 
@@ -225,5 +240,6 @@ await smokeImport(
 );
 await smokeMcpServer(resolve(mcpDir, "dist/index.js"));
 await smokePackedMcpServer(mcpDir);
+await smokeExtensionBundle(mcpDir);
 
 console.log("Package smoke checks passed.");

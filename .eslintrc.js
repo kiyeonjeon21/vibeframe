@@ -16,6 +16,7 @@ module.exports = {
     "node_modules/",
     "dist/",
     ".next/",
+    "next-env.d.ts",
     "coverage/",
     "*.config.js",
     "*.config.ts",

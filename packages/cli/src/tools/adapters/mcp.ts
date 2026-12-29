@@ -210,20 +210,18 @@ export function makeProgressSink(
   };
 }
 
-function formatZodError(err: ZodError): string {
+/** The value at `path` in the arguments a tool was called with. */
+function valueAt(args: unknown, path: readonly PropertyKey[]): unknown {
+  return path.reduce<unknown>((value, key) => (value as Record<PropertyKey, unknown> | null | undefined)?.[key], args);
+}
+
+function formatZodError(err: ZodError, args: unknown): string {
   // Surface "this required field is missing/null/undefined" as the legacy
   // "missing required argument" phrasing so existing MCP-host integrations
-  // that match on that string keep working. Zod issues this with two
-  // shapes:
-  //   - {code: "invalid_type", message: "Required", received: "undefined"}
-  //   - {code: "invalid_type", message: "Expected …, received null", received: "null"}
+  // that match on that string keep working. A Zod issue does not say what it
+  // received, so look the value up in the arguments.
   const missing = err.issues
-    .filter((i) => {
-      if (i.code !== "invalid_type") return false;
-      // ZodIssue's `received` field is typed `unknown` here.
-      const received = (i as unknown as { received?: string }).received;
-      return received === "undefined" || received === "null";
-    })
+    .filter((i) => valueAt(args, i.path) == null)
     .map((i) => i.path.join("."))
     .filter(Boolean);
   if (missing.length > 0) {
@@ -317,7 +315,7 @@ export function buildMcpDispatcher(manifest: readonly ToolDefinition[]): McpDisp
     const parsed = tool.schema.safeParse(args);
     if (!parsed.success) {
       return {
-        content: [{ type: "text", text: `${name} failed: ${formatZodError(parsed.error)}` }],
+        content: [{ type: "text", text: `${name} failed: ${formatZodError(parsed.error, args)}` }],
       };
     }
     const sink = makeProgressSink(extra?.onProgress);

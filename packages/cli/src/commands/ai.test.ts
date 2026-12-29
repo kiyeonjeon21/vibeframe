@@ -2,10 +2,11 @@ import { describe, it, expect } from "vitest";
 import { execSync } from "child_process";
 import { mkdtempSync } from "fs";
 import { tmpdir } from "os";
-import { join, resolve } from "path";
+import { join } from "path";
+import { SOURCE_CLI_ARGS } from "../testing/source-cli.js";
 import { detectFillerRanges, DEFAULT_FILLER_WORDS } from "./ai-edit.js";
 
-const CLI = `npx tsx ${resolve(__dirname, "../index.ts")}`;
+const CLI = [process.execPath, ...SOURCE_CLI_ARGS].map((part) => JSON.stringify(part)).join(" ");
 
 // Run outside the repo: the CLI's upward .env walk must never reach the
 // developer's real keys, even with VIBE_NO_DOTENV unset.

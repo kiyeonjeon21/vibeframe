@@ -17,11 +17,16 @@ const INTEGRATION_TESTS = [
   "src/commands/envelope-snapshots.test.ts",
 ];
 
+// Vitest no longer skips build output by itself.
+const EXCLUDE = [...configDefaults.exclude, "dist/**"];
+
 export default defineConfig({
   test: {
     setupFiles: ["../../scripts/vitest-hermetic-env.mts"],
+    // The integration tests start the CLI as its own process, slow on a busy machine.
+    ...(process.env.VIBE_TEST_INTEGRATION ? { testTimeout: 30_000 } : {}),
     exclude: process.env.VIBE_TEST_INTEGRATION
-      ? configDefaults.exclude
-      : [...configDefaults.exclude, ...INTEGRATION_TESTS],
+      ? EXCLUDE
+      : [...EXCLUDE, ...INTEGRATION_TESTS],
   },
 });
