@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { createFakeProviderNetwork, jsonResponse, type FakeProviderNetwork } from "../testing/fake-provider-network.js";
+import { __setFfmpegToolsForTests } from "./_shared/ffmpeg-gate.js";
 import { buildCommand } from "./build.js";
 
 const WARNING = /^No word timings for hook, so captions there are not synced to speech: .*401/;
@@ -18,6 +19,7 @@ let net: FakeProviderNetwork;
 const savedEnv = { ...process.env };
 
 beforeEach(() => {
+  __setFfmpegToolsForTests(true);
   projectDir = mkdtempSync(join(tmpdir(), "vibe-build-warnings-"));
   mkdirSync(join(projectDir, "scenes"));
   writeFileSync(join(projectDir, "STORYBOARD.md"), "# Film\n");
@@ -34,6 +36,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  __setFfmpegToolsForTests(null);
   net.uninstall();
   process.env = { ...savedEnv };
   vi.restoreAllMocks();
