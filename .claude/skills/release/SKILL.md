@@ -147,10 +147,10 @@ gh pr create --fill --base main
 13. Publishing stays manual. Once the tag exists, the user runs `/publish`, which
     dispatches the `Publish to npm` workflow with that tag and checks the result.
 
-    Tags pushed by a workflow cannot trigger another workflow, so the automatic
-    tag never dispatches `publish.yml` - that is what keeps the "CI never
-    publishes" policy intact. A human-created `git push origin vX.Y.Z` *does*
-    trigger `publish.yml`, so do not push release tags manually.
+    `publish.yml` has no trigger other than that dispatch, which keeps the "CI
+    never publishes" policy intact: pushing a tag publishes nothing. It refuses
+    a tag whose commit is not on `main` or did not pass CI there. A release tag
+    cannot be moved or deleted; to fix a bad release, make the next version.
 
 If publishing is forgotten, the daily `Release drift check` workflow opens an
 issue comparing `main`, the latest tag, and the published npm versions.

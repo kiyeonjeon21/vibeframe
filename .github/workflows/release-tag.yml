@@ -8,9 +8,8 @@ name: Create release tag
 # without a human remembering to do it - that forgotten manual step is what
 # stranded v0.113.25 untagged and unpublished for three weeks.
 #
-# npm publishing stays manual. Tags pushed with GITHUB_TOKEN cannot trigger
-# other workflows, so publish.yml is NOT dispatched by the tag created here.
-# That preserves the "CI never publishes npm packages" policy in AGENTS.md.
+# npm publishing stays manual: publish.yml starts only when someone dispatches
+# it. That preserves the "CI never publishes npm packages" policy in AGENTS.md.
 
 on:
   workflow_dispatch:
@@ -25,12 +24,15 @@ permissions:
 jobs:
   tag:
     runs-on: ubuntu-latest
-    # Never tag off a red CI run. workflow_dispatch is trusted to the operator.
+    # Never tag off a red CI run. A pull request from a fork's own `main` also
+    # matches `branches: [main]`, and this job runs the commit's own script with
+    # a write token, so only a push to this repository may get here.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # Tag the exact commit CI validated, not whatever main has drifted to.
           ref: ${{ github.event.workflow_run.head_sha || github.ref }}

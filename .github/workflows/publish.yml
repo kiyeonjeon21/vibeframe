@@ -1,15 +1,13 @@
 name: Publish to npm
 
+# Started by hand only (`/publish`): pushing a tag publishes nothing.
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to publish (e.g. v0.113.1). Required when dispatched."
+        description: "Tag to publish (e.g. v0.113.1)"
         type: string
-        default: ""
+        required: true
       dry-run:
         description: "Dry-run only (skip actual publish)"
         type: boolean
@@ -28,27 +26,19 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      # Reads the CI result of the release commit.
+      actions: read
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       sha: ${{ steps.resolve.outputs.sha }}
 
     steps:
-      # Resolve the release tag from either an explicit workflow_dispatch input
-      # or a human-created tag push. CI and the release-tag helper never
-      # dispatch this workflow automatically.
       - name: Resolve release tag
         id: resolve
         env:
-          INPUT_TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ -n "$INPUT_TAG" ]]; then
-            TAG="$INPUT_TAG"
-          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            TAG="${GITHUB_REF#refs/tags/}"
-          else
-            echo "No tag provided and not a tag-push event" >&2
-            exit 1
-          fi
           if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Invalid release tag: $TAG" >&2
             exit 1
@@ -57,6 +47,17 @@ jobs:
           SHA=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -1 | cut -f1)
           if [[ -z "$SHA" ]]; then
             echo "Tag not found: $TAG" >&2
+            exit 1
+          fi
+          # Only a commit that is on main and passed CI there may be published.
+          ON_MAIN=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$SHA" -q .status)
+          if [[ "$ON_MAIN" != "identical" && "$ON_MAIN" != "behind" ]]; then
+            echo "$TAG ($SHA) is not on main" >&2
+            exit 1
+          fi
+          PASSED=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&branch=main&event=push&status=success" -q .total_count)
+          if [[ "$PASSED" -lt 1 ]]; then
+            echo "CI has not passed on main for $TAG ($SHA)" >&2
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -72,17 +73,17 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ needs.resolve.outputs.sha }}
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9.15.4
 
       - name: Use Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           cache: pnpm
@@ -104,6 +105,8 @@ jobs:
   publish:
     needs: [resolve, test]
     runs-on: ubuntu-latest
+    # Accepts runs from `main` only.
+    environment: npm
     permissions:
       # `contents: write` lets the gh-release step create the GitHub
       # Release. `id-token: write` is the npm Trusted Publishing credential:
@@ -114,7 +117,7 @@ jobs:
       id-token: write
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ needs.resolve.outputs.sha }}
 
@@ -131,12 +134,12 @@ jobs:
           echo "Publishing version $PACKAGE_VERSION from $RELEASE_TAG"
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v6
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9.15.4
 
       - name: Use Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           # No shared cache here: this job can publish to npm.
@@ -181,26 +184,41 @@ jobs:
           (cd packages/cli && pnpm pack --pack-destination /tmp/packs)
           ls -l /tmp/packs
 
-      # Dry-run both packages first to catch errors before any real publish
-      - name: Validate publish (dry-run)
+      # npm refuses a version it already has. Skipping it lets a second run
+      # finish a release that stopped between the two packages. npm can take
+      # some minutes to list a new version, so wait before running again.
+      - name: Find what npm already has
+        id: npm
+        env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
         run: |
-          npm publish /tmp/packs/vibeframe-mcp-server-*.tgz --access public --dry-run
-          npm publish /tmp/packs/vibeframe-cli-*.tgz --access public --dry-run
+          for name in mcp-server cli; do
+            if [[ "$(npm view "@vibeframe/$name@${RELEASE_TAG#v}" version 2>/dev/null)" == "${RELEASE_TAG#v}" ]]; then
+              echo "$name=true" >> "$GITHUB_OUTPUT"
+              echo "@vibeframe/$name ${RELEASE_TAG#v} is already on npm; skipping it."
+            fi
+          done
 
-      # Publish both - if one fails, the other may have succeeded.
-      # Re-running the workflow is safe: npm ignores already-published versions.
+      # Dry-run both packages first to catch errors before any real publish
+      - name: Validate @vibeframe/mcp-server (dry-run)
+        if: ${{ steps.npm.outputs.mcp-server != 'true' }}
+        run: npm publish /tmp/packs/vibeframe-mcp-server-*.tgz --access public --dry-run
+
+      - name: Validate @vibeframe/cli (dry-run)
+        if: ${{ steps.npm.outputs.cli != 'true' }}
+        run: npm publish /tmp/packs/vibeframe-cli-*.tgz --access public --dry-run
+
       - name: Publish @vibeframe/mcp-server
-        if: ${{ !inputs.dry-run }}
+        if: ${{ !inputs.dry-run && steps.npm.outputs.mcp-server != 'true' }}
         run: npm publish /tmp/packs/vibeframe-mcp-server-*.tgz --access public
 
       - name: Publish @vibeframe/cli
-        if: ${{ !inputs.dry-run }}
+        if: ${{ !inputs.dry-run && steps.npm.outputs.cli != 'true' }}
         run: npm publish /tmp/packs/vibeframe-cli-*.tgz --access public
 
       # ── GitHub Release ─────────────────────────────────────────────────
-      # Auto-creates a GitHub Release for every pushed tag, with the
-      # CHANGELOG.md section for that version as the body. Skipped on
-      # workflow_dispatch dry-runs so manual test runs don't spam Releases.
+      # Creates the GitHub Release with the CHANGELOG.md section for that
+      # version as the body. Skipped on a dry run.
       - name: Extract release notes from CHANGELOG
         if: ${{ !inputs.dry-run }}
         id: notes
@@ -222,7 +240,7 @@ jobs:
 
       - name: Create GitHub Release
         if: ${{ !inputs.dry-run }}
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ needs.resolve.outputs.tag }}
           name: ${{ needs.resolve.outputs.tag }}

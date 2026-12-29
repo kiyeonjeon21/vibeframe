@@ -12,8 +12,8 @@ The argument is an optional tag (`vX.Y.Z`) and an optional `--dry-run`.
 With no tag, publish the newest release tag.
 
 Publishing happens in GitHub Actions (`.github/workflows/publish.yml`), never from this machine.
-That workflow checks out the tag, rebuilds, tests, packs, publishes `@vibeframe/mcp-server` and `@vibeframe/cli` with npm Trusted Publishing, and creates the GitHub Release with the `.mcpb` bundle.
-Do not run `npm publish` locally, and do not push a tag to trigger it.
+That workflow checks that the tag's commit is on `main` and passed CI there, runs the tests, rebuilds, packs, publishes `@vibeframe/mcp-server` and `@vibeframe/cli` with npm Trusted Publishing, and creates the GitHub Release with the `.mcpb` bundle.
+Do not run `npm publish` locally, and do not push tags: only a dispatch from `main` publishes.
 
 ## Steps
 
@@ -35,7 +35,7 @@ Do not run `npm publish` locally, and do not push a tag to trigger it.
    npm view @vibeframe/mcp-server version
    ```
 
-   If both packages already show `$VERSION`, it is published: say so and stop, unless the GitHub Release is missing (`gh release view "$TAG"`), in which case dispatching again is safe because npm skips versions it already has.
+   If both packages already show `$VERSION`, it is published: say so and stop, unless the GitHub Release is missing (`gh release view "$TAG"`), in which case dispatching again is safe because the workflow skips versions npm already has.
    A tag older than the published version is a mistake; stop and ask.
 
 3. Dispatch the workflow. Pass `dry-run=true` only when the user asked for `--dry-run`:
@@ -47,7 +47,7 @@ Do not run `npm publish` locally, and do not push a tag to trigger it.
    gh run view "$RUN_ID" --json url -q .url
    ```
 
-   Tell the user the run URL, then wait for it in the background (it takes about 3-5 minutes):
+   Tell the user the run URL, then wait for it in the background (it takes about 7 minutes):
 
    ```bash
    gh run watch "$RUN_ID" --exit-status --interval 30
@@ -62,10 +62,10 @@ Do not run `npm publish` locally, and do not push a tag to trigger it.
    ```
 
    The release should list `vibeframe-$VERSION.mcpb` and `vibeframe.mcpb`.
-   The npm registry can lag for a minute; check again before calling it a failure.
+   npm can take 5 minutes or more to list a new version; check again before calling it a failure.
 
 5. If the run failed, read the failing step with `gh run view "$RUN_ID" --log-failed`.
    A failure before "Publish @vibeframe/mcp-server" published nothing, so fix the cause and dispatch again.
-   If one package published and the other did not, dispatching the same tag again is safe and finishes the job.
+   If one package published and the other did not, wait until npm lists the published one, then dispatch the same tag again to finish the job.
 
 Report the versions now on npm, the release URL, and anything that did not match.
