@@ -30,7 +30,7 @@
   "devDependencies": {
     "@types/node": "^20.11.0",
     "@vibeframe/cli": "workspace:*",
-    "tsx": "^4.21.0",
+    "tsx": "^4.23.18",
     "typescript": "^5.3.3",
     "vite": "^7.3.8",
     "vitest": "^4.1.12"
