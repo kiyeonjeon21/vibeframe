@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.119.3] - 2026-12-29
+
+### Fixed
+
+- run Kokoro in a child process so failures keep their exit code (#520)
+
 ## [0.119.2] - 2026-12-28
 
 ### Added
