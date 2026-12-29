@@ -22,7 +22,7 @@
     "test": {
       "dependsOn": ["^build"],
       "env": ["VIBE_TEST_INTEGRATION"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/vitest-hermetic-env.mts", "$TURBO_ROOT$/examples/**"]
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/vitest-hermetic-env.mts", "$TURBO_ROOT$/scripts/install.sh", "$TURBO_ROOT$/apps/web/public/install.sh", "$TURBO_ROOT$/examples/**"]
     },
     "clean": {
       "cache": false
