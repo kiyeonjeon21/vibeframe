@@ -28,9 +28,7 @@ describe("tool manifest invariants", () => {
 
   it("every entry's schema is a ZodObject", () => {
     for (const t of manifest) {
-      const typeName = (t.schema as { _def?: { typeName?: string } })._def
-        ?.typeName;
-      expect(typeName, `${t.name} schema typeName`).toBe("ZodObject");
+      expect(t.schema, `${t.name} schema`).toBeInstanceOf(z.ZodObject);
     }
   });
 

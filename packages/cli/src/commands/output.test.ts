@@ -251,18 +251,14 @@ describe("emitDeprecationWarning", () => {
   const originalEnv = { ...process.env };
   const originalIsTTY = process.stderr.isTTY;
   let stderrChunks: string[] = [];
-  // process.stderr.write has overloads vitest's MockInstance can't unify, so
-  // we type the spy as the loosest unknown-args form and cast the
-  // implementation accordingly. This is the documented escape hatch when
-  // mocking native node Writable streams.
-  let stderrSpy: MockInstance<unknown[], unknown>;
+  let stderrSpy: MockInstance<typeof process.stderr.write>;
 
   beforeEach(() => {
     stderrChunks = [];
-    stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array): boolean => {
+    stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation((chunk: string | Uint8Array): boolean => {
       stderrChunks.push(typeof chunk === "string" ? chunk : String(chunk));
       return true;
-    }) as never) as unknown as MockInstance<unknown[], unknown>;
+    });
     _resetDeprecationMemoryForTesting();
     delete process.env.VIBE_JSON_OUTPUT;
     delete process.env.VIBE_QUIET_OUTPUT;

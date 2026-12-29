@@ -2,13 +2,14 @@
  * @module zod-to-json-schema
  * @description Vendored Zod → JSON Schema converter. Supports the subset of
  * Zod the VibeFrame manifest uses (object, string, number, boolean, enum,
- * optional, default, array, literal).
+ * optional, default, array, record, literal).
  *
  * Why vendored instead of npm `zod-to-json-schema`:
  * - We don't need refs/$ref/nested defs. All manifest schemas are flat.
  * - The MCP SDK's `inputSchema` field expects a specific JSON Schema subset
  *   (`{ type: "object", properties, required }`); the npm package emits
- *   $schema/dialect URLs that some MCP hosts mishandle.
+ *   $schema/dialect URLs that some MCP hosts mishandle, and so
+ *   does Zod's own `z.toJSONSchema`.
  * - The Agent's `parameters` field is structurally identical to MCP's
  *   `inputSchema` (see `packages/cli/src/agent/types.ts`); one converter
  *   serves both adapters.
@@ -16,7 +17,7 @@
  *
  * Coverage gaps (intentional):
  * - z.union, z.discriminatedUnion: not used by any current tool.
- * - z.record, z.map, z.tuple, z.intersection: not used.
+ * - z.map, z.tuple, z.intersection: not used.
  * - z.nullable: not used (we use .optional() everywhere).
  * - z.transform/preprocess: pre-applied by Zod parse; output schema is the
  *   "input" view, which is what MCP/Agent need.
@@ -25,7 +26,7 @@
  * loudly so the gap is visible at registration time, not at runtime.
  */
 
-import type { ZodTypeAny } from "zod";
+import { z } from "zod";
 
 export interface JsonSchema {
   type: "object" | "string" | "number" | "boolean" | "array";
@@ -38,120 +39,60 @@ export interface JsonSchema {
   additionalProperties?: JsonSchema | boolean;
 }
 
-interface ZodTypeDef {
-  typeName: string;
-  description?: string;
-  defaultValue?: () => unknown;
-  innerType?: ZodTypeAny;
-  values?: readonly string[];
-  schema?: ZodTypeAny;
-  type?: ZodTypeAny;
-  shape?: () => Record<string, ZodTypeAny>;
-  valueType?: ZodTypeAny;
-}
-
-function getDef(z: ZodTypeAny): ZodTypeDef {
-  return (z as unknown as { _def: ZodTypeDef })._def;
-}
-
-function getDescription(z: ZodTypeAny): string | undefined {
-  // Zod stores `.describe()` text on `description`. Walk through wrappers
-  // (ZodOptional, ZodDefault) to find it.
-  let current: ZodTypeAny | undefined = z;
-  while (current) {
-    const def = getDef(current);
-    if (def.description) return def.description;
-    current = def.innerType;
+/** The text of `.describe()`, on the schema itself or on what `.optional()` and `.default()` wrap. */
+function getDescription(schema: z.ZodType): string | undefined {
+  if (schema.description) return schema.description;
+  if (schema instanceof z.ZodOptional || schema instanceof z.ZodDefault) {
+    return getDescription(schema.unwrap() as z.ZodType);
   }
   return undefined;
 }
 
-function unwrapOptional(z: ZodTypeAny): { inner: ZodTypeAny; optional: boolean } {
-  const def = getDef(z);
-  if (def.typeName === "ZodOptional" && def.innerType) {
-    return { inner: def.innerType, optional: true };
-  }
-  return { inner: z, optional: false };
-}
-
-function unwrapDefault(z: ZodTypeAny): { inner: ZodTypeAny; defaultValue?: unknown } {
-  const def = getDef(z);
-  if (def.typeName === "ZodDefault" && def.innerType && def.defaultValue) {
-    return { inner: def.innerType, defaultValue: def.defaultValue() };
-  }
-  return { inner: z };
-}
-
-function convertLeaf(z: ZodTypeAny, description?: string): JsonSchema {
-  const { inner: afterDefault, defaultValue } = unwrapDefault(z);
-  const def = getDef(afterDefault);
-  const desc = description ?? getDescription(z);
+function convertLeaf(schema: z.ZodType, description?: string): JsonSchema {
+  const isDefault = schema instanceof z.ZodDefault;
+  const inner = isDefault ? (schema.unwrap() as z.ZodType) : schema;
+  const desc = description ?? getDescription(schema);
   const base: Partial<JsonSchema> = {};
   if (desc) base.description = desc;
-  if (defaultValue !== undefined) base.default = defaultValue;
+  if (isDefault) base.default = schema.def.defaultValue;
 
-  switch (def.typeName) {
-    case "ZodString":
-      return { type: "string", ...base };
-    case "ZodNumber":
-      return { type: "number", ...base };
-    case "ZodBoolean":
-      return { type: "boolean", ...base };
-    case "ZodEnum":
-      if (!def.values) throw new Error(`zod-to-json-schema: ZodEnum without values`);
-      return { type: "string", enum: def.values, ...base };
-    case "ZodLiteral": {
-      const value = (def as { value?: unknown }).value;
-      if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
-        throw new Error(`zod-to-json-schema: ZodLiteral with unsupported value type`);
-      }
-      const type: "string" | "number" | "boolean" = typeof value === "boolean" ? "boolean" : (typeof value as "string" | "number");
-      const out: JsonSchema = { type, ...base } as JsonSchema;
-      if (typeof value === "string" || typeof value === "number") out.enum = [value];
-      return out;
-    }
-    case "ZodArray": {
-      if (!def.type) throw new Error(`zod-to-json-schema: ZodArray without item type`);
-      return { type: "array", items: convertLeaf(def.type), ...base };
-    }
-    case "ZodRecord": {
-      // Open-keyed record (e.g. z.record(z.unknown())). Translate to a
-      // free-form object whose values match the inner type. ZodUnknown
-      // becomes `additionalProperties: true` (any JSON value allowed).
-      const valueType = def.valueType;
-      if (!valueType) {
-        return { type: "object", additionalProperties: true, ...base };
-      }
-      const valueDef = getDef(valueType);
-      if (valueDef.typeName === "ZodUnknown" || valueDef.typeName === "ZodAny") {
-        return { type: "object", additionalProperties: true, ...base };
-      }
-      return { type: "object", additionalProperties: convertLeaf(valueType), ...base };
-    }
-    case "ZodObject":
-      return convertObject(afterDefault, desc);
-    default:
-      throw new Error(
-        `zod-to-json-schema: unsupported Zod type "${def.typeName}". ` +
-          `Add support in packages/cli/src/tools/zod-to-json-schema.ts or use a supported variant ` +
-          `(string, number, boolean, enum, literal, optional, default, array, object).`,
-      );
+  if (inner instanceof z.ZodString) return { type: "string", ...base };
+  if (inner instanceof z.ZodNumber) return { type: "number", ...base };
+  if (inner instanceof z.ZodBoolean) return { type: "boolean", ...base };
+  if (inner instanceof z.ZodEnum) return { type: "string", enum: inner.options, ...base };
+  if (inner instanceof z.ZodLiteral) {
+    const value = inner.value;
+    if (typeof value === "boolean") return { type: "boolean", ...base };
+    if (typeof value === "string") return { type: "string", ...base, enum: [value] };
+    if (typeof value === "number") return { type: "number", ...base, enum: [value] };
+    throw new Error(`zod-to-json-schema: ZodLiteral with unsupported value type`);
   }
+  if (inner instanceof z.ZodArray) {
+    return { type: "array", items: convertLeaf(inner.element as z.ZodType), ...base };
+  }
+  if (inner instanceof z.ZodRecord) {
+    // Open-keyed record (e.g. z.record(z.string(), z.unknown())). Translate to
+    // a free-form object whose values match the value type; z.unknown() becomes
+    // `additionalProperties: true` (any JSON value allowed).
+    const value = inner.valueType as z.ZodType;
+    const open = value instanceof z.ZodUnknown || value instanceof z.ZodAny;
+    return { type: "object", additionalProperties: open ? true : convertLeaf(value), ...base };
+  }
+  if (inner instanceof z.ZodObject) return convertObject(inner, desc);
+  throw new Error(
+    `zod-to-json-schema: unsupported Zod type "${inner.type}". ` +
+      `Add support in packages/cli/src/tools/zod-to-json-schema.ts or use a supported variant ` +
+      `(string, number, boolean, enum, literal, optional, default, array, record, object).`,
+  );
 }
 
-function convertObject(z: ZodTypeAny, description?: string): JsonSchema {
-  const def = getDef(z);
-  if (def.typeName !== "ZodObject" || !def.shape) {
-    throw new Error(`zod-to-json-schema: convertObject called on non-ZodObject (${def.typeName})`);
-  }
-  const shape = def.shape();
+function convertObject(schema: z.ZodObject, description?: string): JsonSchema {
   const properties: Record<string, JsonSchema> = {};
   const required: string[] = [];
 
-  for (const [key, value] of Object.entries(shape)) {
-    const { inner, optional } = unwrapOptional(value);
-    const fieldDesc = getDescription(value);
-    properties[key] = convertLeaf(inner, fieldDesc);
+  for (const [key, value] of Object.entries(schema.shape as Record<string, z.ZodType>)) {
+    const optional = value instanceof z.ZodOptional;
+    properties[key] = convertLeaf(optional ? (value.unwrap() as z.ZodType) : value, getDescription(value));
     if (!optional) required.push(key);
   }
 
@@ -168,10 +109,9 @@ function convertObject(z: ZodTypeAny, description?: string): JsonSchema {
  * Convert a ZodObject schema to a JSON Schema suitable for MCP `inputSchema`.
  * Throws on unsupported Zod variants.
  */
-export function zodToJsonSchema(schema: ZodTypeAny): JsonSchema {
-  const def = getDef(schema);
-  if (def.typeName !== "ZodObject") {
-    throw new Error(`zodToJsonSchema: top-level schema must be ZodObject; got ${def.typeName}`);
+export function zodToJsonSchema(schema: z.ZodType): JsonSchema {
+  if (!(schema instanceof z.ZodObject)) {
+    throw new Error(`zodToJsonSchema: top-level schema must be ZodObject; got ${schema.type}`);
   }
   return convertObject(schema);
 }

@@ -150,7 +150,7 @@ export const operationExecuteTool = defineTool({
     "Run one operation through the execution contract and return its receipt: what ran, input and output artifacts by sha256 with MIME and dimensions, cost with its basis and take id for paid runs, and technical validation. Unknown operations, parameters, providers, or models are refused before anything runs. Paths must stay inside the workspace, inputs must be real media by their content, and an output that already exists is refused (nothing is overwritten). image.generate with a real provider is paid; provider mock and the media.* operations are free and local. An async operation (model.generate, model.rig, or video.generate with a catalog provider) is refused here: it runs only as a durable job; video.generate with provider mock (the image held still as a short clip) runs here, free and local. With no provider in params, routing chooses one (cheapest, or a preference order, within a placement and a maximum cost) and the receipt records the decision. With an outcome contract the output is measured against it (four verdicts in the receipt's outcome section); a run whose whole output misses a requirement is partial and comes back as a failure with the receipt in data.receipt, and attempts beyond the first run only through job_submit. Parameters per operation: capability_list.",
   schema: z.object({
     operation: z.string().describe("Operation id of a sync operation, e.g. image.generate, media.resize, media.thumbnail, media.inspect, media.transcode, model.edit, model.inspect."),
-    params: z.record(z.unknown()).optional().describe("Operation parameters as a JSON object; see capability_list for each operation's schema."),
+    params: z.record(z.string(), z.unknown()).optional().describe("Operation parameters as a JSON object; see capability_list for each operation's schema."),
     routing: routingSchema.optional(),
     outcome: outcomeSchema.optional(),
   }),
@@ -172,7 +172,7 @@ export const operationExecuteTool = defineTool({
 
 const requestSchema = z.object({
   operation: z.string().describe("Operation id, e.g. image.generate, media.resize, or video.generate."),
-  params: z.record(z.unknown()).optional().describe("Operation parameters as a JSON object; see capability_list for each operation's schema."),
+  params: z.record(z.string(), z.unknown()).optional().describe("Operation parameters as a JSON object; see capability_list for each operation's schema."),
   routing: routingSchema.optional(),
   outcome: outcomeSchema.optional(),
 });

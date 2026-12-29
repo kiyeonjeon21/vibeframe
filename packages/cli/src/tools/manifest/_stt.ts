@@ -5,7 +5,7 @@ import { STT_OPTION_HELP, STT_PROVIDER_NAMES, unknownSttProviderMessage } from "
 
 /** `stt` (or `provider` on audio_transcribe): matches the CLI's `--stt`. */
 export const sttSchema = z
-  .enum(STT_PROVIDER_NAMES, { errorMap: (_issue, ctx) => ({ message: unknownSttProviderMessage(String(ctx.data)) }) })
+  .enum(STT_PROVIDER_NAMES, { error: (issue) => unknownSttProviderMessage(String(issue.input)) })
   .optional()
   .describe(STT_OPTION_HELP);
 

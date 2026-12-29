@@ -10,11 +10,12 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { COST_ESTIMATES } from "./output.js";
+import { SOURCE_CLI_ARGS } from "../testing/source-cli.js";
 import { pipelineActionMetadata } from "../pipeline/executor.js";
 import { getCommandKeyMap } from "@vibeframe/ai-providers";
 import { manifest } from "../tools/manifest/index.js";
@@ -30,7 +31,7 @@ interface SchemaEntry {
 
 /** `vibe schema --list`, from the source tree, with `group.sub` paths as `group sub`. */
 function listCommands(): Map<string, SchemaEntry> {
-  const out = execFileSync("npx", ["tsx", resolve(here, "../index.ts"), "schema", "--list", "--json"], {
+  const out = execFileSync(process.execPath, [...SOURCE_CLI_ARGS, "schema", "--list", "--json"], {
     encoding: "utf-8",
     env: process.env,
     timeout: 60_000,

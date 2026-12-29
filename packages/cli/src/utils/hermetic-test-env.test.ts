@@ -6,8 +6,9 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { SOURCE_CLI_ARGS } from "../testing/source-cli.js";
 import { PROVIDER_ENV_VARS } from "../config/schema.js";
 import { getConfiguredApiKey, loadEnv } from "./api-key.js";
 
@@ -40,8 +41,8 @@ describe("hermetic test env", () => {
   it("a spawned CLI inherits the guard", () => {
     const dir = leakyProject();
     const out = execFileSync(
-      "npx",
-      ["tsx", resolve(__dirname, "../index.ts"), "doctor", "--json"],
+      process.execPath,
+      [...SOURCE_CLI_ARGS, "doctor", "--json"],
       { cwd: dir, env: process.env, encoding: "utf-8", timeout: 60_000 }
     );
     const providers = (JSON.parse(out) as { data: { providers: Record<string, { configured: boolean }> } })

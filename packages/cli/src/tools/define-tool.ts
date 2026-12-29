@@ -14,7 +14,7 @@
  * `cli-sync.test.ts` invariant.
  */
 
-import { z, type ZodTypeAny } from "zod";
+import { z } from "zod";
 import { providerFailure, type StructuredError } from "../commands/output.js";
 import {
   productSurfaceForToolName,
@@ -82,7 +82,7 @@ export function failedTool(
   return { success: false, error: failure?.error ?? result.error ?? fallback, ...(failure ? { failure } : {}) };
 }
 
-export interface ToolDefinition<S extends ZodTypeAny = ZodTypeAny> {
+export interface ToolDefinition<S extends z.ZodType = z.ZodType> {
   /** snake_case canonical name (used by MCP `tools/list`). */
   name: string;
   /** Group this tool belongs to ("scene" | "audio" | "edit" | …). Drives skill regen + sync-counts. */
@@ -128,16 +128,16 @@ export interface ToolDefinition<S extends ZodTypeAny = ZodTypeAny> {
  *
  * `ToolDefinition` is generic over the Zod schema type, so a heterogeneous
  * array of tools each with different schemas can't directly satisfy
- * `ToolDefinition<ZodTypeAny>[]` (Zod's generic is invariant). At the
+ * `ToolDefinition<z.ZodType>[]` (Zod's generic is invariant). At the
  * manifest aggregation boundary we cast individual tools to this erased
  * shape — the adapters use `tool.schema.safeParse()` which doesn't need the
  * narrow type.
  */
-export type AnyTool = ToolDefinition<ZodTypeAny>;
+export type AnyTool = ToolDefinition<z.ZodType>;
 
 const NAME_PATTERN = /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 
-function validateToolDefinition<S extends ZodTypeAny>(t: ToolDefinition<S>): void {
+function validateToolDefinition<S extends z.ZodType>(t: ToolDefinition<S>): void {
   if (!NAME_PATTERN.test(t.name)) {
     throw new Error(
       `Tool name "${t.name}" must be snake_case (matches /^[a-z][a-z0-9]*(_[a-z0-9]+)*$/)`
@@ -149,14 +149,13 @@ function validateToolDefinition<S extends ZodTypeAny>(t: ToolDefinition<S>): voi
     );
   }
   // Schema must be a ZodObject so we can derive {properties, required}. We
-  // accept any ZodTypeAny in the type sig for ergonomics, then runtime-check.
-  const schemaTypeName = (t.schema as { _def?: { typeName?: string } })._def?.typeName;
-  if (schemaTypeName !== "ZodObject") {
-    throw new Error(`Tool "${t.name}" schema must be a z.object({...}); got ${schemaTypeName}`);
+  // accept any z.ZodType in the type sig for ergonomics, then runtime-check.
+  if (!(t.schema instanceof z.ZodObject)) {
+    throw new Error(`Tool "${t.name}" schema must be a z.object({...}); got ${t.schema?.type}`);
   }
 }
 
-export function defineTool<S extends ZodTypeAny>(t: ToolDefinition<S>): ToolDefinition<S> {
+export function defineTool<S extends z.ZodType>(t: ToolDefinition<S>): ToolDefinition<S> {
   validateToolDefinition(t);
   const surface = productSurfaceForToolName(t.name);
   return {
