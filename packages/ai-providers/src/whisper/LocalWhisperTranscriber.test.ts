@@ -48,7 +48,15 @@ describe("withoutSoundTags", () => {
   const texts = (kept: WhisperChunk[]) => kept.map((chunk) => chunk.text);
 
   it("drops tags, also ones that span chunks, and music notes", () => {
-    expect(texts(withoutSoundTags(chunks(" [BLANK", "_AUDIO]", " Hi", " (wind", " blowing)", " there", " ♪")))).toEqual([" Hi", " there"]);
+    expect(texts(withoutSoundTags(chunks(" [BLANK", "_AUDIO]", " Hi", " [Music]", " there", " ♪")))).toEqual([" Hi", " there"]);
+    expect(withoutSoundTags(chunks(" (wind", " blowing)", " ♪", " (door", " closes)"))).toEqual([]);
+  });
+
+  it("keeps an aside in round brackets, and words that touch a tag", () => {
+    const aside = [" We", " left", " (or", " so", " they", " said)", " at", " noon."];
+    expect(texts(withoutSoundTags(chunks(...aside)))).toEqual(aside);
+    expect(texts(withoutSoundTags(chunks(" (Well),", " yes.")))).toEqual([" (Well),", " yes."]);
+    expect(texts(withoutSoundTags(chunks(" [Music]Hello", " there.")))).toEqual([" [Music]Hello", " there."]);
   });
 
   it("keeps a bracket that never closes", () => {

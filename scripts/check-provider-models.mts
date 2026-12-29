@@ -54,7 +54,8 @@ const offline = process.argv.includes("--offline");
 const errors: string[] = [];
 const warnings: string[] = [];
 
-if (existsSync(join(ROOT, ".env"))) {
+// VIBE_NO_DOTENV=1 keeps the repository keys out, as everywhere else: no key, no request.
+if (process.env.VIBE_NO_DOTENV !== "1" && existsSync(join(ROOT, ".env"))) {
   process.loadEnvFile(join(ROOT, ".env"));
 }
 
