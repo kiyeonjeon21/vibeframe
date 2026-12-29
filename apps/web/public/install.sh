@@ -28,14 +28,7 @@ if [ -z "${VIBE_HOME:-}" ]; then
     VIBE_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/vibeframe"
   fi
 fi
-LEGACY_VIBE_HOME="$HOME/.vibeframe"
-if [ -n "${VIBEFRAME_CONFIG_HOME:-}" ]; then
-  VIBE_CONFIG_HOME="$VIBEFRAME_CONFIG_HOME"
-else
-  VIBE_CONFIG_HOME="$HOME/.vibeframe"
-fi
-VIBE_CONFIG_PATH="$VIBE_CONFIG_HOME/config.yaml"
-LEGACY_CONFIG_PATH="$LEGACY_VIBE_HOME/config.yaml"
+OLD_VIBE_HOME="$HOME/.vibeframe"
 
 # Default options
 FULL_INSTALL=false
@@ -173,36 +166,12 @@ fi
 
 echo ""
 echo -e "  ${DIM}Install dir: $VIBE_HOME${NC}"
-if [ "$VIBE_HOME" != "$LEGACY_VIBE_HOME" ] && [ -d "$LEGACY_VIBE_HOME" ]; then
-  PRESERVED_CONFIG=""
-  if [ -f "$LEGACY_CONFIG_PATH" ]; then
-    PRESERVED_CONFIG="$(mktemp)"
-    cp "$LEGACY_CONFIG_PATH" "$PRESERVED_CONFIG"
-  fi
-  CURRENT_DIR="$(pwd -P)"
-  LEGACY_REAL="$(cd "$LEGACY_VIBE_HOME" 2>/dev/null && pwd -P || printf '%s' "$LEGACY_VIBE_HOME")"
-  case "$CURRENT_DIR" in
-    "$LEGACY_REAL"|"$LEGACY_REAL"/*)
-      if [ -n "$PRESERVED_CONFIG" ]; then
-        rm -f "$PRESERVED_CONFIG"
-      fi
-      warn "Legacy checkout remains at $LEGACY_VIBE_HOME because the current shell is inside it"
-      ;;
-    *)
-      step "Removing legacy checkout..."
-      rm -rf "$LEGACY_VIBE_HOME"
-      if [ -n "$PRESERVED_CONFIG" ] && [ ! -f "$VIBE_CONFIG_PATH" ]; then
-        mkdir -p "$VIBE_CONFIG_HOME"
-        cp "$PRESERVED_CONFIG" "$VIBE_CONFIG_PATH"
-        chmod 600 "$VIBE_CONFIG_PATH" 2>/dev/null || true
-        echo -e "  ${DIM}Preserved config: $VIBE_CONFIG_PATH${NC}"
-      fi
-      if [ -n "$PRESERVED_CONFIG" ]; then
-        rm -f "$PRESERVED_CONFIG"
-      fi
-      echo -e "  ${DIM}Removed $LEGACY_VIBE_HOME after preserving config when present.${NC}"
-      ;;
-  esac
+# ~/.vibeframe also holds the user's settings, spend ledger and takes, so the
+# installer never deletes it. Installs before May 2026 cloned the repository there.
+if [ "$VIBE_HOME" != "$OLD_VIBE_HOME" ] && [ -d "$OLD_VIBE_HOME/.git" ]; then
+  warn "An older VibeFrame checkout is still in $OLD_VIBE_HOME. It is no longer used."
+  echo -e "  ${DIM}Nothing was deleted: that folder also holds your settings, spend records and takes.${NC}"
+  echo -e "  ${DIM}To free space, delete its .git, node_modules, packages and apps folders.${NC}"
 fi
 echo ""
 
