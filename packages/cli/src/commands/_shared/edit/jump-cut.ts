@@ -1,7 +1,7 @@
 /**
  * @module _shared/edit/jump-cut
  * @description `executeJumpCut` — remove filler words from video using
- * word-level timestamps (ElevenLabs Scribe or OpenAI Whisper) + FFmpeg
+ * word-level timestamps (ElevenLabs Scribe or local Whisper) + FFmpeg
  * stream-copy concat. Also exports
  * `transcribeWithWords` and `detectFillerRanges` (used by other modules
  * via `ai-edit.ts` re-export). Split out of `ai-edit.ts` in v0.69 (Plan G
@@ -15,6 +15,8 @@ import { join } from "node:path";
 import { getVideoDuration } from "../../../utils/audio.js";
 import { execSafe, commandExists } from "../../../utils/exec-safe.js";
 import { resolveSttProvider, transcribeAudioFile, type SttResolution } from "../transcription.js";
+import { executorFailure, failureFromError, type StructuredError } from "../../output.js";
+import { ProviderError } from "@vibeframe/ai-providers";
 
 /** A detected filler word with its time range. */
 export interface FillerWord {
@@ -40,9 +42,9 @@ export interface JumpCutOptions {
   language?: string;
   /** If true, only analyze without producing output video */
   analyzeOnly?: boolean;
-  /** Transcription provider: auto (default), elevenlabs, openai */
+  /** Transcription provider: auto (default), elevenlabs, local */
   stt?: string;
-  /** Key for the transcription provider (with auto, an OpenAI key) */
+  /** ElevenLabs key for transcription */
   apiKey?: string;
 }
 
@@ -62,11 +64,13 @@ export interface JumpCutResult {
   fillers?: FillerWord[];
   /** Error message on failure */
   error?: string;
+  /** The structured error on failure; see {@link ExecutorFailure}. */
+  failure?: StructuredError;
 }
 
 /** Default set of filler words detected by jump-cut. */
 export const DEFAULT_FILLER_WORDS = [
-  "um", "uh", "uh-huh", "hmm", "like", "you know", "so",
+  "um", "umm", "uh", "uhh", "uh-huh", "hmm", "like", "you know", "so",
   "basically", "literally", "right", "okay", "well", "i mean", "actually",
 ];
 
@@ -81,7 +85,10 @@ export async function transcribeWithWords(
 ): Promise<{ words: { word: string; start: number; end: number }[]; text: string }> {
   const result = await transcribeAudioFile(audioPath, { ...stt, language, granularity: "word" });
   if (result.status !== "completed") {
-    throw new Error(`Transcription failed: ${result.error ?? "unknown error"}`);
+    const message = `Transcription failed: ${result.error ?? "unknown error"}`;
+    throw result.errorKind
+      ? new ProviderError({ kind: result.errorKind, provider: stt.provider, message })
+      : new Error(message);
   }
   return {
     words: (result.words ?? []).map((w) => ({ word: w.text, start: w.start, end: w.end })),
@@ -262,9 +269,6 @@ export async function executeJumpCut(options: JumpCutOptions): Promise<JumpCutRe
       }
     }
   } catch (error) {
-    return {
-      success: false,
-      error: `Jump cut failed: ${error instanceof Error ? error.message : String(error)}`,
-    };
+    return executorFailure(failureFromError(error, "Jump cut failed", { retryable: true }));
   }
 }

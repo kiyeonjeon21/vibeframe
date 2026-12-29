@@ -152,11 +152,11 @@ exports[`CLI --describe schemas (drift detection) > vibe audio dub --describe 1`
       },
       "stt": {
         "default": "auto",
-        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai",
+        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)",
         "enum": [
           "auto",
           "elevenlabs",
-          "openai",
+          "local",
         ],
         "type": "string",
       },
@@ -294,12 +294,12 @@ exports[`CLI --describe schemas (drift detection) > vibe audio list-voices --des
 exports[`CLI --describe schemas (drift detection) > vibe audio transcribe --describe 1`] = `
 {
   "cost": "low",
-  "description": "Transcribe audio (ElevenLabs Scribe or OpenAI Whisper)",
+  "description": "Transcribe audio (ElevenLabs Scribe or local Whisper)",
   "name": "audio.transcribe",
   "parameters": {
     "properties": {
       "apiKey": {
-        "description": "API key for --provider (with auto, an OpenAI key); or set ELEVENLABS_API_KEY / OPENAI_API_KEY",
+        "description": "ElevenLabs API key; or set ELEVENLABS_API_KEY (local transcription needs none)",
         "type": "string",
       },
       "audio": {
@@ -329,11 +329,11 @@ exports[`CLI --describe schemas (drift detection) > vibe audio transcribe --desc
       },
       "provider": {
         "default": "auto",
-        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai",
+        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)",
         "enum": [
           "auto",
           "elevenlabs",
-          "openai",
+          "local",
         ],
         "type": "string",
       },
@@ -450,7 +450,7 @@ exports[`CLI --describe schemas (drift detection) > vibe build --describe 1`] = 
         "type": "boolean",
       },
       "skipTranscript": {
-        "description": "Don't transcribe narration for word-sync (default: transcribe when narration + OpenAI key exist)",
+        "description": "Don't transcribe narration for word-sync (ElevenLabs Scribe with a key, else Whisper on this computer, which downloads about 250 MB on first use)",
         "type": "boolean",
       },
       "skipVideo": {
@@ -732,12 +732,12 @@ exports[`CLI --describe schemas (drift detection) > vibe doctor --describe 1`] =
 exports[`CLI --describe schemas (drift detection) > vibe edit caption --describe 1`] = `
 {
   "cost": "low",
-  "description": "Transcribe and burn styled captions onto video (Scribe or Whisper + FFmpeg)",
+  "description": "Transcribe and burn styled captions onto video (Scribe or local Whisper + FFmpeg)",
   "name": "edit.caption",
   "parameters": {
     "properties": {
       "apiKey": {
-        "description": "API key for --stt (with auto, an OpenAI key); or set ELEVENLABS_API_KEY / OPENAI_API_KEY",
+        "description": "ElevenLabs API key; or set ELEVENLABS_API_KEY (local transcription needs none)",
         "type": "string",
       },
       "color": {
@@ -773,11 +773,11 @@ exports[`CLI --describe schemas (drift detection) > vibe edit caption --describe
       },
       "stt": {
         "default": "auto",
-        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai",
+        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)",
         "enum": [
           "auto",
           "elevenlabs",
-          "openai",
+          "local",
         ],
         "type": "string",
       },
@@ -1008,7 +1008,7 @@ exports[`CLI --describe schemas (drift detection) > vibe edit interpolate --desc
 exports[`CLI --describe schemas (drift detection) > vibe edit jump-cut --describe 1`] = `
 {
   "cost": "low",
-  "description": "Remove filler words (um, uh, like, etc.) from video using word-level timestamps (Scribe or Whisper)",
+  "description": "Remove filler words (um, uh, like, etc.) from video using word-level timestamps (Scribe or local Whisper)",
   "name": "edit.jump-cut",
   "parameters": {
     "properties": {
@@ -1017,7 +1017,7 @@ exports[`CLI --describe schemas (drift detection) > vibe edit jump-cut --describ
         "type": "boolean",
       },
       "apiKey": {
-        "description": "API key for --stt (with auto, an OpenAI key); or set ELEVENLABS_API_KEY / OPENAI_API_KEY",
+        "description": "ElevenLabs API key; or set ELEVENLABS_API_KEY (local transcription needs none)",
         "type": "string",
       },
       "dryRun": {
@@ -1043,11 +1043,11 @@ exports[`CLI --describe schemas (drift detection) > vibe edit jump-cut --describ
       },
       "stt": {
         "default": "auto",
-        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai",
+        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)",
         "enum": [
           "auto",
           "elevenlabs",
-          "openai",
+          "local",
         ],
         "type": "string",
       },
@@ -1378,7 +1378,7 @@ exports[`CLI --describe schemas (drift detection) > vibe edit silence-cut --desc
 exports[`CLI --describe schemas (drift detection) > vibe edit speed-ramp --describe 1`] = `
 {
   "cost": "low",
-  "description": "Apply content-aware speed ramping (Scribe or Whisper + Claude + FFmpeg)",
+  "description": "Apply content-aware speed ramping (Scribe or local Whisper + Claude + FFmpeg)",
   "name": "edit.speed-ramp",
   "parameters": {
     "properties": {
@@ -1414,11 +1414,11 @@ exports[`CLI --describe schemas (drift detection) > vibe edit speed-ramp --descr
       },
       "stt": {
         "default": "auto",
-        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai",
+        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)",
         "enum": [
           "auto",
           "elevenlabs",
-          "openai",
+          "local",
         ],
         "type": "string",
       },
@@ -3438,7 +3438,7 @@ exports[`CLI --describe schemas (drift detection) > vibe preview --describe 1`] 
 exports[`CLI --describe schemas (drift detection) > vibe remix animated-caption --describe 1`] = `
 {
   "cost": "low",
-  "description": "Add animated captions with word-by-word effects (Scribe or Whisper + Remotion/ASS)",
+  "description": "Add animated captions with word-by-word effects (Scribe or local Whisper + Remotion/ASS)",
   "name": "remix.animated-caption",
   "parameters": {
     "properties": {
@@ -3483,11 +3483,11 @@ exports[`CLI --describe schemas (drift detection) > vibe remix animated-caption 
       },
       "stt": {
         "default": "auto",
-        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai",
+        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)",
         "enum": [
           "auto",
           "elevenlabs",
-          "openai",
+          "local",
         ],
         "type": "string",
       },
@@ -3580,11 +3580,11 @@ exports[`CLI --describe schemas (drift detection) > vibe remix auto-shorts --des
       },
       "stt": {
         "default": "auto",
-        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai",
+        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)",
         "enum": [
           "auto",
           "elevenlabs",
-          "openai",
+          "local",
         ],
         "type": "string",
       },
@@ -3649,11 +3649,11 @@ exports[`CLI --describe schemas (drift detection) > vibe remix highlights --desc
       },
       "stt": {
         "default": "auto",
-        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else OpenAI Whisper), elevenlabs, openai",
+        "description": "Transcription provider: auto (default: ElevenLabs Scribe if ELEVENLABS_API_KEY is set, else Whisper on this computer), elevenlabs, local (free, no key; downloads about 250 MB on first use)",
         "enum": [
           "auto",
           "elevenlabs",
-          "openai",
+          "local",
         ],
         "type": "string",
       },

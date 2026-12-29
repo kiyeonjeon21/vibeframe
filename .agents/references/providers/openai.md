@@ -10,14 +10,14 @@ models_in_use:
   - gpt-image-2.6-sunburst      # image `2.6`
   - gpt-image-2.6-flare         # image `2.6-flare`
   - gpt-image-2                 # image `2`; shuts down 2027-02-10
-  - whisper-1                   # transcription with word timestamps; shuts down 2027-02-26
 models_recommended:
   - gpt-6-luna                  # cheaper text default candidate
 ---
 
 # OpenAI
 
-VibeFrame uses OpenAI for text tasks (storyboard drafts and revisions, narration script, SRT translation), image generation and editing on GPT Image, and Whisper transcription with word timestamps for captions and jump cuts.
+VibeFrame uses OpenAI for text tasks (storyboard drafts and revisions, narration script, SRT translation), and image generation and editing on GPT Image.
+Its speech and transcription models are not used (`tts-providers.ts` and `transcription.ts` refuse `openai` with the reason).
 Several of these model IDs are already shut down or have shutdown dates inside the next six months.
 
 ## Models
@@ -43,7 +43,7 @@ Prices are USD per 1M input / output tokens on Standard processing unless noted.
 | `tts-1` / `tts-1-hd` | TTS | **Shut down 2027-01-06** | $15 / $30 per 1M chars | No longer used; removed 2026-12-29 (docs) |
 | `gpt-transcribe` | STT | GA | $0.0045 / min | Recommended file transcription model; no word timestamps documented (docs) |
 | `gpt-4o-transcribe`, `gpt-4o-mini-transcribe` | STT | **Shut down 2027-02-26** | $0.006, $0.003 / min | `json` output only (docs) |
-| `whisper-1` | STT | **Shuts down 2027-02-26** | $0.006 / min | **In use.** The only model documented for word/segment timestamps (docs) |
+| `whisper-1` | STT | **Shuts down 2027-02-26** | $0.006 / min | Not used since 2026-12-29; replaced by local Whisper (`whisper-local.md`). The only model documented for word/segment timestamps (docs) |
 
 ## API shape
 
@@ -90,14 +90,13 @@ Every model ID comes from the catalog (`packages/ai-providers/src/catalog/catalo
 - `packages/ai-providers/src/openai-image/OpenAIImageProvider.ts` - `GPTImageModel` (2.5 Sunburst, 2.5 Flare, 2, 1.5); default from the catalog (`gpt-image-2.5-sunburst`); JSON `/images/generations` and multipart `/images/edits` with `image[]`; quality `low`/`medium`/`high` only.
 - `packages/cli/src/commands/_shared/openai-image.ts` - CLI aliases to catalog IDs for cost estimates; unknown aliases resolve to the default.
 - `packages/cli/src/commands/_shared/tts-providers.ts` - refuses `openai` as a narration provider, with the reason and the alternatives.
-- `packages/ai-providers/src/whisper/WhisperProvider.ts` - `whisper-1`, `verbose_json`, `timestamp_granularities[]`; captions, `edit jump-cut`, and every other transcribing command reach it with `--stt openai`, or with `--stt auto` when no ElevenLabs key is set (`packages/cli/src/commands/_shared/transcription.ts`).
-- Cost metering: `openai-text.ts` records Responses `usage.input_tokens` / `usage.output_tokens` (reasoning tokens are part of output), `translate-texts.ts` records Chat Completions `usage.prompt_tokens` / `usage.completion_tokens` (code). Whisper is billed per minute ($0.006, Models table), from the `verbose_json` `duration` when present, else the uploaded WAV/MP3 length, else the last timestamp (marked estimated).
+- `packages/cli/src/commands/_shared/transcription.ts` - refuses `openai` as a transcription provider, with the reason and the alternatives.
+- Cost metering: `openai-text.ts` records Responses `usage.input_tokens` / `usage.output_tokens` (reasoning tokens are part of output), `translate-texts.ts` records Chat Completions `usage.prompt_tokens` / `usage.completion_tokens` (code).
 
 ## Recommended changes
 
 1. Widen the quality type to the 2.5 and 2.6 models' `xhigh`/`max` and custom `WxH` sizes, and consider 2.6 Sunburst as the default before `gpt-image-2` shuts down on 2027-02-10.
-2. Remove Whisper before 2027-02-26, since `whisper-1` is the only documented word-timestamp model. ElevenLabs Scribe v2 is the word-timing source now (first choice of `--stt auto`, see `elevenlabs.md`); check `gpt-transcribe` live for `verbose_json` support before keeping an OpenAI option.
-3. Move narration script and storyboard drafts from Chat Completions `json_object` to the Responses text contract with `json_schema` (`strict: true`), as `storyboard revise` already does, and drop the `segments` wrapper prompt.
+2. Move narration script and storyboard drafts from Chat Completions `json_object` to the Responses text contract with `json_schema` (`strict: true`), as `storyboard revise` already does, and drop the `segments` wrapper prompt.
 
 ## Sources
 

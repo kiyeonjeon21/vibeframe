@@ -25,9 +25,9 @@ defineApiKey({
   label: "OpenAI",
   showInSetup: true,
   setupDescription:
-    "gpt-image-2.5 image gen ($), Whisper transcribe",
+    "gpt-image-2.5 image gen ($), text",
   envExampleComment:
-    "OpenAI API Key (Whisper transcription, gpt-image-2.5 text-to-image)",
+    "OpenAI API Key (gpt-image-2.5 text-to-image, text tasks)",
   envExampleUrl: "https://platform.openai.com/api-keys",
   keyFormat: { prefix: /^sk-/, example: "sk-..." },
 });
@@ -59,7 +59,7 @@ defineApiKey({
   envVar: "ELEVENLABS_API_KEY",
   label: "ElevenLabs",
   showInSetup: true,
-  setupDescription: "TTS ($), SFX, music, voice clone, dubbing, Scribe transcription - skip to use local Kokoro",
+  setupDescription: "TTS ($), SFX, music, voice clone, dubbing, Scribe transcription - skip to use local Kokoro and Whisper",
   envExampleComment:
     "ElevenLabs API Key (text-to-speech — Kokoro local fallback runs when this is unset, since v0.54)",
   envExampleUrl: "https://elevenlabs.io/api",

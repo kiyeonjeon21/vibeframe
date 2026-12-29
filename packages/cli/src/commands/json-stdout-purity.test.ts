@@ -6,7 +6,7 @@
  * printed "🎬 Highlight Extraction Pipeline" ahead of anything parseable.
  *
  * Spawns the built CLI from a temp directory with an empty HOME and no
- * provider keys, so nothing here can reach a paid provider.
+ * provider keys, so nothing here can reach a paid provider, and no model download.
  */
 
 import { beforeAll, describe, expect, it } from "vitest";
@@ -78,7 +78,7 @@ function fillArgument(name: string): string {
 beforeAll(() => {
   cwd = mkdtempSync(join(tmpdir(), "vibe-json-purity-"));
   const home = mkdtempSync(join(tmpdir(), "vibe-json-purity-home-"));
-  env = { PATH: process.env.PATH ?? "", HOME: home, VIBE_NO_DOTENV: "1" };
+  env = { PATH: process.env.PATH ?? "", HOME: home, VIBE_NO_DOTENV: "1", VIBE_NO_MODEL_DOWNLOAD: "1" };
   writeFileSync(join(cwd, "s.srt"), "1\n00:00:00,000 --> 00:00:01,000\nhello\n");
   if (hasFfmpeg) {
     const make = (args: string[]) =>
@@ -95,7 +95,7 @@ beforeAll(() => {
 });
 
 describe("--json keeps human output off stdout", () => {
-  // Each printed a banner on stdout before failing on the missing key.
+  // Each printed a banner on stdout before failing on the missing key (or, for captions, the missing model).
   it.each(
     [
       ["remix", "highlights", "v.mp4"],

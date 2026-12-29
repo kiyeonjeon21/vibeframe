@@ -1,6 +1,6 @@
 /**
  * @module _shared/edit/caption
- * @description `executeCaption` - transcribe (Scribe or Whisper) + ASS subtitles
+ * @description `executeCaption` - transcribe (Scribe or local Whisper) + ASS subtitles
  * burn-in (or Remotion fallback if libass missing). Split out of
  * `ai-edit.ts` in v0.69 (Plan G Phase 3).
  */
@@ -14,6 +14,7 @@ import { formatSRT } from "../../../utils/subtitle.js";
 import { execSafe, commandExists } from "../../../utils/exec-safe.js";
 import { getVideoResolution } from "./_helpers.js";
 import { resolveSttProvider, transcribeAudioFile } from "../transcription.js";
+import { executorFailure, failureFromError, providerFailure, type StructuredError } from "../../output.js";
 
 /** Visual style preset for burned-in captions. */
 export type CaptionStyle = "minimal" | "bold" | "outline" | "karaoke";
@@ -34,9 +35,9 @@ export interface CaptionOptions {
   language?: string;
   /** Vertical position of captions (default: "bottom") */
   position?: "top" | "center" | "bottom";
-  /** Transcription provider: auto (default), elevenlabs, openai */
+  /** Transcription provider: auto (default), elevenlabs, local */
   stt?: string;
-  /** Key for the transcription provider (with auto, an OpenAI key) */
+  /** ElevenLabs key for transcription */
   apiKey?: string;
 }
 
@@ -52,6 +53,8 @@ export interface CaptionResult {
   segmentCount?: number;
   /** Error message on failure */
   error?: string;
+  /** The structured error on failure; see {@link ExecutorFailure}. */
+  failure?: StructuredError;
 }
 
 /** Get ASS force_style string for caption preset. */
@@ -133,6 +136,9 @@ export async function executeCaption(options: CaptionOptions): Promise<CaptionRe
       // Step 2: Transcribe
       const transcriptResult = await transcribeAudioFile(audioPath, { ...stt, language });
 
+      if (transcriptResult.errorKind) {
+        return executorFailure(providerFailure(`Transcription failed: ${transcriptResult.error}`, transcriptResult.errorKind));
+      }
       if (
         transcriptResult.status === "failed" ||
         !transcriptResult.segments ||
@@ -268,9 +274,6 @@ export async function executeCaption(options: CaptionOptions): Promise<CaptionRe
       }
     }
   } catch (error) {
-    return {
-      success: false,
-      error: `Caption failed: ${error instanceof Error ? error.message : String(error)}`,
-    };
+    return executorFailure(failureFromError(error, "Caption failed", { retryable: true }));
   }
 }

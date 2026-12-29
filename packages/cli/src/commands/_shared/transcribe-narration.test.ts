@@ -79,11 +79,10 @@ describe("readBeatTranscript", () => {
 });
 
 describe("transcribeNarrationWords", () => {
-  it("returns [] (non-fatal) when the audio file cannot be read", async () => {
-    const words = await transcribeNarrationWords("/nonexistent/path/narration.wav", {
-      provider: "openai",
-      apiKey: "sk-test-unused",
+  it("a file that cannot be read is no words and the reason, never a throw", async () => {
+    const result = await transcribeNarrationWords("/nonexistent/path/narration.wav", {
+      provider: "local",
     });
-    expect(words).toEqual([]);
+    expect(result).toEqual({ words: [], problem: expect.stringContaining("ENOENT") });
   });
 });

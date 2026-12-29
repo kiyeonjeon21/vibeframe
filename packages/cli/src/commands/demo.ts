@@ -8,11 +8,10 @@ import { resolve } from "node:path";
 import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import chalk from "chalk";
-import ora from "ora";
 import { commandExists, execSafe } from "../utils/exec-safe.js";
 import { executeDetectScenes, executeDetectSilence } from "./detect.js";
 import { executeSilenceCut, executeFade, executeNoiseReduce } from "./ai-edit.js";
-import { outputSuccess, exitWithError, generalError, isJsonMode } from "./output.js";
+import { outputSuccess, spinner as createSpinner, exitWithError, generalError, isJsonMode } from "./output.js";
 
 const DEMO_DIR = resolve(process.cwd(), ".vibeframe-demo");
 
@@ -91,7 +90,7 @@ export const demoCommand = new Command("demo")
     await mkdir(DEMO_DIR, { recursive: true });
     const testVideo = resolve(DEMO_DIR, "test-input.mp4");
 
-    const genSpinner = !isJson ? ora("Generating test video...").start() : null;
+    const genSpinner = !isJson ? createSpinner("Generating test video...").start() : null;
     const generated = await generateTestVideo(testVideo);
     if (!generated) {
       genSpinner?.fail("Failed to generate test video");
@@ -151,7 +150,7 @@ export const demoCommand = new Command("demo")
 
     // Run steps
     for (const step of steps) {
-      const spinner = !isJson ? ora(step.description + "...").start() : null;
+      const spinner = !isJson ? createSpinner(step.description + "...").start() : null;
       const start = Date.now();
 
       try {
@@ -204,7 +203,7 @@ export const demoCommand = new Command("demo")
         console.log(chalk.bold("  Next steps:"));
         console.log(chalk.dim("  vibe setup              # Configure API keys for AI features"));
         console.log(chalk.dim("  vibe doctor             # Check system health"));
-        console.log(chalk.dim("  vibe edit caption <video> -o out.mp4  # Add captions (needs OpenAI key)"));
+        console.log(chalk.dim("  vibe edit caption <video> -o out.mp4  # Add captions (free with local Whisper)"));
         console.log();
       }
     }

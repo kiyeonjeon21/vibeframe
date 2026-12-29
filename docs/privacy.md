@@ -39,8 +39,11 @@ Everything VibeFrame writes stays on your machine:
 - The optional local Kokoro voice model is cached in
   `~/.cache/vibeframe/models` when the Desktop extension runs it, and in the
   Hugging Face cache otherwise.
+- The local Whisper transcription model is always kept in
+  `~/.cache/vibeframe/models` (or `$VIBEFRAME_MODEL_DIR`).
+  It is downloaded from huggingface.co the first time a transcription runs without an ElevenLabs key; `VIBE_NO_MODEL_DOWNLOAD=1` turns that download off.
 - Retention is under your control: delete the project folder and
-  `~/.vibeframe/` to remove it all.
+  `~/.vibeframe/`, and the model folder, to remove it all.
 
 ## Third-party AI providers
 
@@ -64,7 +67,7 @@ open; VibeFrame downloads it and cannot make fal delete it. For Kling it goes to
 `IMGBB_API_KEY`, or your own S3 bucket).
 
 Operations that do not name a provider (ffmpeg-based edits, media detection,
-scene linting, rendering, local Kokoro TTS) run fully locally and send
+scene linting, rendering, local Kokoro TTS, local Whisper transcription) run fully locally and send
 nothing anywhere. Tool annotations in the MCP manifest mark which tools reach
 external services (`openWorldHint`).
 

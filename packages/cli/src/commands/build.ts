@@ -1,6 +1,5 @@
 import { Command } from "commander";
 import chalk from "chalk";
-import ora from "ora";
 import { resolve, join } from "node:path";
 import { readFileSync, existsSync } from "node:fs";
 
@@ -31,6 +30,8 @@ import {
   isJsonMode,
   isQuietMode,
   outputSuccess,
+  printWarnings,
+  spinner as createSpinner,
   usageError,
 } from "./output.js";
 import { BUILD_VIDEO_PROVIDERS } from "./_shared/build-video-providers.js";
@@ -72,7 +73,7 @@ export const buildCommand = new Command("build")
   .option("--skip-music", "Don't dispatch music generation even when beats declare music cues")
   .option(
     "--skip-transcript",
-    "Don't transcribe narration for word-sync (default: transcribe when narration + OpenAI key exist)"
+    "Don't transcribe narration for word-sync (ElevenLabs Scribe with a key, else Whisper on this computer, which downloads about 250 MB on first use)"
   )
   .option("--skip-render", "Compose only - don't render to MP4")
   .option("--tts <provider>", `TTS provider: ${TTS_PROVIDER_NAMES.join("|")}`)
@@ -291,7 +292,7 @@ Examples:
       return;
     }
 
-    const spinner = isJsonMode() || isQuietMode() ? null : ora("Building video project...").start();
+    const spinner = isJsonMode() || isQuietMode() ? null : createSpinner("Building video project...").start();
     const result = await executeSceneBuild({
       projectDir,
       mode,
@@ -332,7 +333,7 @@ Examples:
     if (!result.success) {
       spinner?.fail(`Build failed: ${result.error}`);
       if (isJsonMode()) {
-        outputSuccess({ command: "build", startedAt, costUsd: result.costUsd ?? 0, costEstimated: buildCostEstimated(result), data: buildFailureData(result) });
+        outputSuccess({ command: "build", startedAt, costUsd: result.costUsd ?? 0, costEstimated: buildCostEstimated(result), warnings: result.warnings, data: buildFailureData(result) });
         process.exitCode = 1;
         return;
       }
@@ -348,16 +349,18 @@ Examples:
 
     if (isJsonMode() || isQuietMode()) {
       // The envelope repeats the build report's cost: the assets stage sums its takes (provider charges where reported).
-      outputSuccess({ command: "build", startedAt, costUsd: result.costUsd ?? 0, costEstimated: buildCostEstimated(result), data: { ...result } });
+      outputSuccess({ command: "build", startedAt, costUsd: result.costUsd ?? 0, costEstimated: buildCostEstimated(result), warnings: result.warnings, data: { ...result } });
       return;
     }
 
     if (result.phase === "needs-author") {
       printNeedsAuthor(result);
+      printWarnings(result.warnings ?? []);
       return;
     }
 
     printBuildResult(spinner, result, projectDirArg);
+    printWarnings(result.warnings ?? []);
   });
 
 type BuildDryRunParams = {
@@ -639,7 +642,7 @@ function printNeedsAuthor(result: SceneBuildResult): void {
 }
 
 function printBuildResult(
-  spinner: ReturnType<typeof ora> | null,
+  spinner: ReturnType<typeof createSpinner> | null,
   result: SceneBuildResult,
   projectDirArg: string
 ): void {

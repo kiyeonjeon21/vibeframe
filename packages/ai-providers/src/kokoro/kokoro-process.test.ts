@@ -1,7 +1,7 @@
 /**
- * The child process that runs kokoro-js, tested with real child processes and
- * a stand-in kokoro-js that behaves as badly as the native engine: it aborts
- * whatever process it is in when that process exits.
+ * The child process that runs a local model, tested through Kokoro: real child
+ * processes, and a stand-in kokoro-js that behaves as badly as the native
+ * engine. It aborts whatever process it is in when that process exits.
  */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { openKokoroChild } from "./child-process.js";
+import { openKokoroProcess } from "./kokoro-process.js";
 import { encodeFloatWav } from "./wav.js";
 
 const FAKE_KOKORO = `
@@ -43,9 +43,9 @@ beforeAll(() => {
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-describe("openKokoroChild", () => {
+describe("openKokoroProcess", () => {
   it("relays load progress and returns samples and WAV bytes", async () => {
-    const factory = await openKokoroChild(fakeUrl, () => {});
+    const factory = await openKokoroProcess(fakeUrl, () => {});
     const progress: unknown[] = [];
     const model = await factory.from_pretrained("m", { progress_callback: (event) => progress.push(event) });
     const speech = await model.generate("Hello", { voice: "af_heart", speed: 1.5 });
@@ -56,7 +56,7 @@ describe("openKokoroChild", () => {
   });
 
   it("keeps concurrent calls apart and survives a failed one", async () => {
-    const model = await (await openKokoroChild(fakeUrl, () => {})).from_pretrained("m");
+    const model = await (await openKokoroProcess(fakeUrl, () => {})).from_pretrained("m");
     const [one, failed, three] = await Promise.allSettled([
       model.generate("a", { speed: 1 }),
       model.generate("fail", { speed: 1 }),
@@ -71,18 +71,18 @@ describe("openKokoroChild", () => {
   it("keeps the code of an import error, which picks the install advice", async () => {
     const onClosed = vi.fn();
     const missing = pathToFileURL(join(dir, "nope.mjs")).href;
-    await expect(openKokoroChild(missing, onClosed)).rejects.toMatchObject({ code: "ERR_MODULE_NOT_FOUND" });
+    await expect(openKokoroProcess(missing, onClosed)).rejects.toMatchObject({ code: "ERR_MODULE_NOT_FOUND" });
     expect(onClosed).not.toHaveBeenCalled();
   });
 
   it("reports a failed model load", async () => {
-    const factory = await openKokoroChild(fakeUrl, () => {});
+    const factory = await openKokoroProcess(fakeUrl, () => {});
     await expect(factory.from_pretrained("missing")).rejects.toThrow("model download failed");
   });
 
   it("rejects with the reason when the child dies, and says a new one is needed", async () => {
     const onClosed = vi.fn();
-    const model = await (await openKokoroChild(fakeUrl, onClosed)).from_pretrained("m");
+    const model = await (await openKokoroProcess(fakeUrl, onClosed)).from_pretrained("m");
 
     await expect(model.generate("crash", {})).rejects.toThrow(/Kokoro process stopped \(.+\): engine exploded/);
     expect(onClosed).toHaveBeenCalledTimes(1);
@@ -96,12 +96,12 @@ describe("openKokoroChild", () => {
     ["a natural end, without waiting for the idle child", `process.exitCode = 5;`, 5],
     ["an uncaught error", `throw new Error("boom");`, 1],
   ])("leaves the parent's exit code alone: %s", async (_name, ending, status) => {
-    const moduleUrl = new URL("./child-process.ts", import.meta.url).href;
+    const moduleUrl = new URL("./kokoro-process.ts", import.meta.url).href;
     const script = join(dir, `parent-${status}-${ending.length}.mjs`);
     writeFileSync(
       script,
-      `import { openKokoroChild } from ${JSON.stringify(moduleUrl)};
-const factory = await openKokoroChild(${JSON.stringify(fakeUrl)}, () => {});
+      `import { openKokoroProcess } from ${JSON.stringify(moduleUrl)};
+const factory = await openKokoroProcess(${JSON.stringify(fakeUrl)}, () => {});
 const model = await factory.from_pretrained("m");
 console.log((await model.generate("pid", {})).audio[0]);
 ${ending}

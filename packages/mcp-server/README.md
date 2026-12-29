@@ -223,7 +223,7 @@ Tool names are MCP-side. Your host typically prefixes them (e.g. Claude shows th
 | Tool                                     | Description                                                 |
 | ---------------------------------------- | ----------------------------------------------------------- |
 | `edit_silence_cut`                       | Remove silent segments (FFmpeg or Gemini)                   |
-| `edit_jump_cut`                          | Remove filler words (Scribe or Whisper)                     |
+| `edit_jump_cut`                          | Remove filler words (Scribe or local Whisper)                     |
 | `edit_caption` / `edit_animated_caption` | Burn styled / animated captions                             |
 | `edit_text_overlay`                      | Simple static text burn-in                                  |
 | `edit_motion_overlay`                    | Designed animated overlays or user-provided Lottie overlays |
@@ -246,7 +246,7 @@ Tool names are MCP-side. Your host typically prefixes them (e.g. Claude shows th
 | `audio_clone_voice` | Voice clone from sample                    |
 | `audio_isolate`     | Vocal / background isolation               |
 | `audio_duck`        | Auto-duck BGM under speech                 |
-| `audio_transcribe`  | Transcript with timing (Scribe or Whisper) |
+| `audio_transcribe`  | Transcript with timing (Scribe or local Whisper) |
 
 ### Detection (3)
 
@@ -302,7 +302,7 @@ API keys are read from the host's environment (`~/.zshrc`, MCP config `env` bloc
 
 | Variable                                                     | Used by                                                        |
 | ------------------------------------------------------------ | -------------------------------------------------------------- |
-| `OPENAI_API_KEY`                                             | GPT Image, Whisper, GPT                                        |
+| `OPENAI_API_KEY`                                             | GPT Image, GPT                                                 |
 | `ANTHROPIC_API_KEY`                                          | Claude (translate-srt, highlights, build compose pipeline)     |
 | `GOOGLE_API_KEY`                                             | Gemini (analyze, review, silence-cut, narrate, TTS narration)  |
 | `ELEVENLABS_API_KEY`                                         | TTS, voice-clone, dubbing, SFX                                 |
@@ -331,7 +331,7 @@ choose; content is sent only to the AI providers you configure (Anthropic,
 OpenAI, Google, ElevenLabs, …) when you explicitly invoke them, and API keys
 live only on your machine. Tools that reach external services are marked with
 `openWorldHint` in their MCP annotations; everything else (ffmpeg
-operations, media detection, linting, rendering, local Kokoro TTS) runs fully locally.
+operations, media detection, linting, rendering, local Kokoro TTS and Whisper) runs fully locally.
 
 Full policy: <https://vibeframe.ai/privacy> (source:
 [PRIVACY.md](https://github.com/kiyeonjeon21/vibeframe/blob/main/docs/privacy.md)).

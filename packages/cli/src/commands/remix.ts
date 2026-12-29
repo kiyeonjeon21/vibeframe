@@ -14,7 +14,7 @@
  *   remix auto-shorts      - Generate short-form clips from long-form video
  *   remix animated-caption - Add word-by-word animated captions
  *
- * @dependencies ElevenLabs Scribe, Whisper, Claude, Gemini, ElevenLabs, Kling, Runway, FFmpeg
+ * @dependencies ElevenLabs Scribe, local Whisper, Claude, Gemini, ElevenLabs, Kling, Runway, FFmpeg
  */
 
 import { Command } from "commander";
@@ -58,8 +58,8 @@ Examples (REMIX):
 
 Provider API Keys:
   highlights:          GOOGLE_API_KEY (Gemini analysis)
-  auto-shorts:         GOOGLE_API_KEY, or ELEVENLABS_API_KEY/OPENAI_API_KEY (transcription) + ANTHROPIC_API_KEY
-  animated-caption:    ELEVENLABS_API_KEY (Scribe) or OPENAI_API_KEY (Whisper)
+  auto-shorts:         GOOGLE_API_KEY, or ANTHROPIC_API_KEY (transcription: ELEVENLABS_API_KEY, or free local Whisper)
+  animated-caption:    none (local Whisper), or ELEVENLABS_API_KEY (Scribe)
 
 Cost tiers:
   highlights:          $   Low (~$0.05)
@@ -88,7 +88,7 @@ const ANIMATED_CAPTION_STYLES = [
 
 remixCommand
   .command("animated-caption")
-  .description("Add animated captions with word-by-word effects (Scribe or Whisper + Remotion/ASS)")
+  .description("Add animated captions with word-by-word effects (Scribe or local Whisper + Remotion/ASS)")
   .argument("<video>", "Video file path")
   .option("--style <preset>", "Style preset (default: highlight)", "highlight")
   .option("--highlight-color <color>", "Active word highlight color", "#FFFF00")
@@ -117,7 +117,7 @@ Styles:
   karaoke-sweep        Color sweep across active word (ASS/FFmpeg, fast)
   typewriter           Words appear one by one (ASS/FFmpeg, fast)
 
-Required API Key: ELEVENLABS_API_KEY (Scribe) or OPENAI_API_KEY (Whisper); --stt picks one
+API key: none with local Whisper; ELEVENLABS_API_KEY for Scribe. --stt picks one
 `
   )
   .action(async (videoPath: string, options) => {
@@ -191,7 +191,7 @@ Required API Key: ELEVENLABS_API_KEY (Scribe) or OPENAI_API_KEY (Whisper); --stt
 
       if (!result.success) {
         spinner.fail(result.error || "Animated caption failed");
-        exitWithError(apiError(result.error || "Animated caption failed", true));
+        exitWithError(result.failure ?? apiError(result.error || "Animated caption failed", true));
       }
 
       spinner.succeed(chalk.green("Animated captions applied successfully"));

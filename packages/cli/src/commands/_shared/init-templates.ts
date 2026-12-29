@@ -135,7 +135,7 @@ starting from a media file and wants it transformed, it's REMIX.
 | Remove silence | \`vibe edit silence-cut in.mp4 -o out.mp4\` |
 | Add static captions | \`vibe edit caption in.mp4 -o out.mp4\` |
 | Translate audio (transcribe → TTS) | \`vibe audio dub file.mp4 -t ko\` |
-| Transcribe (Scribe or Whisper) | \`vibe audio transcribe file.mp4 -o transcript.srt\` |
+| Transcribe (Scribe or local Whisper) | \`vibe audio transcribe file.mp4 -o transcript.srt\` |
 | Inspect media with Gemini | \`vibe inspect media file.mp4 "summarise" --json\` |
 
 ### Compose pipelines (Video as Code)
@@ -380,7 +380,7 @@ export function renderEnvExample(opts: EnvExampleOptions = {}): string {
 
 ${fallback}# ── LLM provider: composition, storyboard drafts, review (pick one) ─────
 ANTHROPIC_API_KEY=                    # Claude - recommended default
-OPENAI_API_KEY=                       # GPT-5.4 mini · Whisper · gpt-image-2.5
+OPENAI_API_KEY=                       # GPT-5.4 mini · gpt-image-2.5
 GOOGLE_API_KEY=                       # Gemini · Omni video
 XAI_API_KEY=                          # Grok image+video
 

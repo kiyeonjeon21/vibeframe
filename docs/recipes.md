@@ -26,7 +26,7 @@ captions.
 Requires:
 
 - FFmpeg for silence cutting and noise reduction
-- `ELEVENLABS_API_KEY` (Scribe) or `OPENAI_API_KEY` (Whisper) for captions
+- Nothing for captions: Whisper transcribes on your computer, or ElevenLabs Scribe with `ELEVENLABS_API_KEY`
 
 ```bash
 vibe edit silence-cut interview.mp4 -o interview-trimmed.mp4
@@ -123,7 +123,7 @@ Requires:
 
 - FFmpeg for clipping/reframing
 - `GOOGLE_API_KEY` when using Gemini visual+audio analysis
-- `OPENAI_API_KEY` when captions/transcription are needed
+- Nothing for captions/transcription (local Whisper), or `ELEVENLABS_API_KEY` for Scribe
 
 Extract highlight metadata:
 

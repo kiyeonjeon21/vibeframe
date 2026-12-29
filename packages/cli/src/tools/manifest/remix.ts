@@ -33,7 +33,7 @@ export const pipelineHighlightsTool = defineTool({
   title: "Extract Video Highlights",
   annotations: { readOnly: false, openWorld: true },
   description:
-    `Extract highlight clips from a longer video using AI analysis. Requires ANTHROPIC_API_KEY plus a transcription key, or GOOGLE_API_KEY (with useGemini). ${STT_KEYS_TEXT}.`,
+    `Extract highlight clips from a longer video using AI analysis. Requires ANTHROPIC_API_KEY, or GOOGLE_API_KEY (with useGemini). ${STT_KEYS_TEXT}.`,
   schema: z.object({
     media: z.string().describe("Path to the input video or audio file"),
     output: z.string().optional().describe("Path for a JSON file with the highlights"),

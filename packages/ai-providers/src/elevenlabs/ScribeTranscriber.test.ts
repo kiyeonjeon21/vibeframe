@@ -9,11 +9,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { FakeProviderNetwork, jsonResponse } from "../testing/fake-provider-network.js";
 import { createTranscriber } from "../transcription/registry.js";
-import { scribeSegments, scribeWords, type ScribeToken } from "./ScribeTranscriber.js";
+import { segmentsFromTokens, wordsFromTokens, type TranscriptToken } from "../transcription/tokens.js";
 
 const wav = new Uint8Array(Buffer.from("RIFF\0\0\0\0WAVEfmt ", "latin1"));
 
-const word = (text: string, start: number, end: number, extra: Partial<ScribeToken> = {}): ScribeToken => ({
+const word = (text: string, start: number, end: number, extra: Partial<TranscriptToken> = {}): TranscriptToken => ({
   text,
   type: "word",
   start,
@@ -21,10 +21,10 @@ const word = (text: string, start: number, end: number, extra: Partial<ScribeTok
   logprob: 0,
   ...extra,
 });
-const space = (start: number, end: number): ScribeToken => ({ text: " ", type: "spacing", start, end });
+const space = (start: number, end: number): TranscriptToken => ({ text: " ", type: "spacing", start, end });
 
 /** "Um, the boat drifts. (laughter) It floats," then a long pause, "okay?" */
-const tokens: ScribeToken[] = [
+const tokens: TranscriptToken[] = [
   word("Um,", 0, 0.3, { speaker_id: "speaker_0" }),
   space(0.3, 0.35),
   word("the", 0.35, 0.5, { speaker_id: "speaker_0" }),
@@ -42,9 +42,9 @@ const tokens: ScribeToken[] = [
   word("okay?", 4.0, 4.4, { speaker_id: "speaker_1" }),
 ];
 
-describe("scribeWords", () => {
+describe("wordsFromTokens", () => {
   it("keeps timed words only, with Scribe's punctuation", () => {
-    expect(scribeWords(tokens)).toEqual([
+    expect(wordsFromTokens(tokens)).toEqual([
       { text: "Um,", start: 0, end: 0.3 },
       { text: "the", start: 0.35, end: 0.5 },
       { text: "boat", start: 0.55, end: 0.9 },
@@ -56,15 +56,15 @@ describe("scribeWords", () => {
   });
 
   it("drops words the API returned without timing", () => {
-    expect(scribeWords([word("a", 0, 1), { text: "b", type: "word", start: null, end: null }])).toEqual([
+    expect(wordsFromTokens([word("a", 0, 1), { text: "b", type: "word", start: null, end: null }])).toEqual([
       { text: "a", start: 0, end: 1 },
     ]);
   });
 });
 
-describe("scribeSegments", () => {
+describe("segmentsFromTokens", () => {
   it("ends segments at sentence punctuation and long pauses, never including audio events", () => {
-    const segments = scribeSegments(tokens);
+    const segments = segmentsFromTokens(tokens);
     expect(segments.map(({ text, startTime, endTime, speaker }) => ({ text, startTime, endTime, speaker }))).toEqual([
       { text: "Um, the boat drifts.", startTime: 0, endTime: 1.4, speaker: "speaker_0" },
       { text: "It floats,", startTime: 2.1, endTime: 2.8, speaker: "speaker_1" },
@@ -74,7 +74,7 @@ describe("scribeSegments", () => {
   });
 
   it("starts a new segment when the speaker changes mid-sentence", () => {
-    const segments = scribeSegments([
+    const segments = segmentsFromTokens([
       word("so", 0, 0.2, { speaker_id: "speaker_0" }),
       space(0.2, 0.25),
       word("yes", 0.25, 0.5, { speaker_id: "speaker_1" }),
@@ -86,12 +86,12 @@ describe("scribeSegments", () => {
   });
 
   it("splits run-on speech into caption-sized segments", () => {
-    const run: ScribeToken[] = [];
+    const run: TranscriptToken[] = [];
     for (let i = 0; i < 40; i++) {
       run.push(word(i === 19 ? "word," : "word", i * 0.5, i * 0.5 + 0.4));
       run.push(space(i * 0.5 + 0.4, i * 0.5 + 0.5));
     }
-    const segments = scribeSegments(run);
+    const segments = segmentsFromTokens(run);
     expect(segments.length).toBeGreaterThan(1);
     for (const s of segments) expect(s.endTime - s.startTime).toBeLessThanOrEqual(12);
     // The clause comma past the soft limit ends the first segment.
@@ -99,12 +99,12 @@ describe("scribeSegments", () => {
   });
 
   it("keeps languages written without spaces intact", () => {
-    const segments = scribeSegments([word("こんにちは", 0, 0.6), word("世界。", 0.6, 1.0)]);
+    const segments = segmentsFromTokens([word("こんにちは", 0, 0.6), word("世界。", 0.6, 1.0)]);
     expect(segments.map((s) => s.text)).toEqual(["こんにちは世界。"]);
   });
 
   it("turns log probabilities into a 0-1 confidence", () => {
-    const [segment] = scribeSegments([word("hi.", 0, 0.3, { logprob: Math.log(0.5) })]);
+    const [segment] = segmentsFromTokens([word("hi.", 0, 0.3, { logprob: Math.log(0.5) })]);
     expect(segment.confidence).toBeCloseTo(0.5);
   });
 });

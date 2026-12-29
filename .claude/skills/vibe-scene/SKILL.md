@@ -144,14 +144,14 @@ rather than regenerating the whole beat.
 ## Narration Word-Sync
 
 During `vibe build`, generated narration is transcribed at the word level
-(ElevenLabs Scribe when `ELEVENLABS_API_KEY` is set, else OpenAI Whisper) to
-`assets/transcript-<beat>.json` whenever narration exists and one of those keys
-is configured. Those word timings are passed into each beat's compose
+(ElevenLabs Scribe when `ELEVENLABS_API_KEY` is set, else Whisper on this
+computer, free) to `assets/transcript-<beat>.json` whenever narration exists. Those word timings are passed into each beat's compose
 prompt so captions / kinetic typography can be synced to speech.
 
 - On by default; pass `--skip-transcript` to opt out (no transcription cost).
-- Neither key → silently skipped; narration still plays, just without
-  word-level animation timing.
+- Local Whisper downloads about 250 MB the first time it runs.
+- When it fails, the build goes on without word-level animation timing and
+  `warnings` says why.
 - Timings are advisory and visual-only — the composer never adds audio/SFX from
   them. For long narration the prompt downgrades to coarse phrase-level anchors.
 

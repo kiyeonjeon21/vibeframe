@@ -4,21 +4,21 @@
  * Top-level `vibe audio` command group for audio operations.
  *
  * Commands:
- *   audio transcribe   - Transcribe audio (ElevenLabs Scribe or OpenAI Whisper)
+ *   audio transcribe   - Transcribe audio (ElevenLabs Scribe or local Whisper)
  *   audio list-voices  - List available ElevenLabs voices
  *   audio isolate      - Isolate vocals from audio (ElevenLabs)
  *   audio clone-voice  - Clone a voice from audio samples (ElevenLabs)
  *   audio dub          - Dub audio/video to another language (transcription + Claude + TTS)
  *   audio duck         - Auto-duck background music when voice is present (FFmpeg)
  *
- * @dependencies ElevenLabs (Scribe, TTS), Whisper (OpenAI), Claude (Anthropic), FFmpeg
+ * @dependencies ElevenLabs (Scribe, TTS), Whisper (local), Claude (Anthropic), FFmpeg
  */
 
 import { Command } from "commander";
 import { resolve } from "node:path";
 import { existsSync } from "node:fs";
 import chalk from "chalk";
-import { ElevenLabsProvider, findModel, priceRecord } from "@vibeframe/ai-providers";
+import { WHISPER_MODEL, isModelDownloaded, megabytes, modelBytes, ElevenLabsProvider, findModel, priceRecord } from "@vibeframe/ai-providers";
 import { requireApiKey } from "../utils/api-key.js";
 import { execSafe, commandExists } from "../utils/exec-safe.js";
 import { applyTiers } from "./_shared/cost-tier.js";
@@ -36,7 +36,7 @@ import {
 } from "./output.js";
 import { rejectControlChars, validateOutputPath } from "./validate.js";
 import { executeDub, executeIsolate, executeTranscribe, executeVoiceClone } from "./ai-audio.js";
-import { STT_OPTION_HELP, findSttProvider, requireSttProvider, sttLabel, sttOptionOrExit, type SttProviderName } from "./_shared/transcription.js";
+import { STT_KEY_OPTION_HELP, STT_OPTION_HELP, findSttProvider, requireSttProvider, sttLabel, sttOptionOrExit, type SttProviderName } from "./_shared/transcription.js";
 import { getAudioDuration } from "../utils/audio.js";
 import { retiringModelWarnings } from "../utils/model-lifecycle.js";
 
@@ -49,7 +49,7 @@ export const audioCommand = new Command("audio")
 Examples:
   $ vibe audio transcribe interview.mp3 -o transcript.srt --format srt
   $ vibe audio transcribe video.mp4 -l ko                  # Specify language
-  $ vibe audio transcribe talk.mp3 -p openai               # Force Whisper
+  $ vibe audio transcribe talk.mp3 -p local                # Whisper on this computer, free
   $ vibe audio list-voices                                  # List available voices
   $ vibe audio isolate song.mp3 -o vocals.mp3
   $ vibe audio clone-voice sample.mp3 --name "my-voice"
@@ -60,10 +60,9 @@ Consent:
   clone-voice requires explicit user permission for the sampled voice.
 
 API Keys:
-  ELEVENLABS_API_KEY or OPENAI_API_KEY  transcribe (Scribe first when both are set)
-  ELEVENLABS_API_KEY  list-voices, isolate, clone-voice
-  ELEVENLABS_API_KEY or OPENAI_API_KEY + ANTHROPIC_API_KEY  dub (transcribe, translate, speak)
-  No key needed       duck (FFmpeg only)
+  ELEVENLABS_API_KEY  list-voices, isolate, clone-voice; transcribe with Scribe
+  ANTHROPIC_API_KEY   dub (translation; or OPENAI_API_KEY)
+  No key needed       duck (FFmpeg only), transcribe with local Whisper
 
 Run 'vibe schema audio.<command>' for structured parameter info.
 `
@@ -85,12 +84,9 @@ async function planTranscription(
   const warnings: string[] = [];
   const resolution = await findSttProvider(name, { apiKey });
   const provider = resolution?.provider ?? (name === "auto" ? undefined : name);
-  if (!resolution) {
-    warnings.push(
-      name === "auto"
-        ? "No transcription key is set: set ELEVENLABS_API_KEY or OPENAI_API_KEY before running."
-        : `No key is set for ${name}; set it before running.`
-    );
+  if (!resolution) warnings.push(`No key is set for ${name}; set ELEVENLABS_API_KEY before running.`);
+  if (provider === "local" && !(await isModelDownloaded(WHISPER_MODEL))) {
+    warnings.push(`The first local transcription downloads ${WHISPER_MODEL.label} (${megabytes(modelBytes(WHISPER_MODEL))}).`);
   }
   const model = provider ? findModel(provider, "transcription") : undefined;
   if (model) warnings.push(...retiringModelWarnings(model));
@@ -105,10 +101,10 @@ async function planTranscription(
 
 audioCommand
   .command("transcribe")
-  .description("Transcribe audio (ElevenLabs Scribe or OpenAI Whisper)")
+  .description("Transcribe audio (ElevenLabs Scribe or local Whisper)")
   .argument("<audio>", "Audio file path")
   .option("-p, --provider <provider>", STT_OPTION_HELP, "auto")
-  .option("-k, --api-key <key>", "API key for --provider (with auto, an OpenAI key); or set ELEVENLABS_API_KEY / OPENAI_API_KEY")
+  .option("-k, --api-key <key>", STT_KEY_OPTION_HELP)
   .option("-l, --language <lang>", "Language code (e.g., en, ko)")
   .option("-o, --output <path>", "Output file path")
   .option("--format <format>", "Output format: json, srt, vtt (auto-detected from extension)")
@@ -384,7 +380,7 @@ audioCommand
     if (options.output) validateOutputPath(options.output);
     if (!options.language) exitWithError(usageError("Target language is required. Use -l or --language"));
     if (!existsSync(resolve(process.cwd(), mediaPath))) exitWithError(notFoundError(mediaPath));
-    // Transcription needs an ElevenLabs or OpenAI key; translation uses Claude when its key is set, else OpenAI.
+    // Transcription needs no key; translation uses Claude when its key is set, else OpenAI.
     const stt = await requireSttProvider(sttOptionOrExit(options.stt));
 
     const spinner = isJsonMode() ? null : createSpinner("Transcribing, translating, and dubbing...").start();

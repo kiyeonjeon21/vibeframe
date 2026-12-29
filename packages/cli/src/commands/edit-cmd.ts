@@ -5,22 +5,22 @@
  *
  * Commands:
  *   edit silence-cut    - Remove silent segments (FFmpeg / Gemini)
- *   edit jump-cut       - Remove filler words (Scribe or Whisper + FFmpeg)
- *   edit caption        - Add styled captions (Scribe or Whisper + FFmpeg)
+ *   edit jump-cut       - Remove filler words (Scribe or local Whisper + FFmpeg)
+ *   edit caption        - Add styled captions (Scribe or local Whisper + FFmpeg)
  *   edit noise-reduce   - Audio/video noise removal (FFmpeg)
  *   edit fade           - Fade in/out effects (FFmpeg)
  *   edit translate-srt  - Translate SRT subtitles (Claude or OpenAI)
  *   edit grade          - Color grading (Claude + FFmpeg)
  *   edit text-overlay   - Simple static text overlays (FFmpeg drawtext)
  *   edit motion-overlay - Designed motion graphics overlays (Remotion/Lottie)
- *   edit speed-ramp     - Speed ramping (Scribe or Whisper + Claude + FFmpeg)
+ *   edit speed-ramp     - Speed ramping (Scribe or local Whisper + Claude + FFmpeg)
  *   edit reframe        - Reframe aspect ratio (Claude Vision + FFmpeg, or a free center crop)
  *   edit image          - Image editing (Gemini, OpenAI, or Grok)
  *   edit interpolate    - Frame interpolation / slow motion (FFmpeg)
  *   edit upscale        - Video upscaling (FFmpeg)
  *   edit model          - 3D model (GLB) triangles, turn, height and origin (local)
  *
- * @dependencies ElevenLabs Scribe, Whisper, Claude, Gemini, Kling, FFmpeg
+ * @dependencies ElevenLabs Scribe, local Whisper, Claude, Gemini, Kling, FFmpeg
  */
 
 import { Command, Option } from "commander";
@@ -71,7 +71,7 @@ Examples:
 API Keys (varies by subcommand):
   No key needed       silence-cut, noise-reduce, fade, interpolate, text-overlay,
                       upscale, model, grade --preset, reframe --focus center
-  ELEVENLABS_API_KEY or OPENAI_API_KEY  caption, jump-cut, speed-ramp (transcription; --stt picks)
+  ELEVENLABS_API_KEY  caption, jump-cut, speed-ramp with Scribe (optional: without it, local Whisper; --stt picks)
   ANTHROPIC_API_KEY   grade --style, speed-ramp, reframe (Claude analysis)
   GOOGLE_API_KEY      image editing (Gemini, default)
 
@@ -291,7 +291,7 @@ editCommand
 
 editCommand
   .command("speed-ramp")
-  .description("Apply content-aware speed ramping (Scribe or Whisper + Claude + FFmpeg)")
+  .description("Apply content-aware speed ramping (Scribe or local Whisper + Claude + FFmpeg)")
   .argument("<video>", "Video file path")
   .option("-o, --output <path>", "Output video file path")
   .option("--style <style>", "Style: dramatic, smooth, action", "dramatic")

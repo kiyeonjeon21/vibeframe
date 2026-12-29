@@ -3,10 +3,10 @@
  *
  * Shared narration → word-level transcript helpers, used by both
  * `vibe scene add` (deterministic emit path) and `vibe build` (LLM compose
- * path). Transcription (ElevenLabs Scribe or OpenAI Whisper, whichever key
- * `--stt auto` finds first) of the generated narration audio is the
+ * path). Transcription (what `--stt auto` picks: ElevenLabs Scribe with a key,
+ * else Whisper on this computer) of the generated narration audio is the
  * single, provider-agnostic source of word timings: every TTS provider
- * (kokoro / openai / elevenlabs) writes a `.wav`/`.mp3`, and word timings let
+ * (kokoro / gemini / elevenlabs) writes a `.wav`/`.mp3`, and word timings let
  * the composer sync captions / kinetic typography to speech.
  *
  * Failure is always non-fatal — narration still plays; callers treat the
@@ -24,15 +24,20 @@ export interface TranscribeNarrationOptions extends SttResolution {
   language?: string;
 }
 
+export interface NarrationWords {
+  words: SceneTranscriptWord[];
+  /** Why there are none, for the caller to report. */
+  problem?: string;
+}
+
 /**
- * Transcribe a narration audio file to word-level timings. Returns an empty
- * array on ANY failure (no words, API error, bad audio) so callers can treat
- * the absence of timings as "no word-sync available" rather than abort.
+ * Transcribe a narration audio file to word-level timings. A failure never
+ * throws: it is no words and the `problem`, so callers go on without word-sync.
  */
 export async function transcribeNarrationWords(
   audioAbsPath: string,
   opts: TranscribeNarrationOptions
-): Promise<SceneTranscriptWord[]> {
+): Promise<NarrationWords> {
   try {
     const transcript = await transcribeAudioFile(audioAbsPath, {
       provider: opts.provider,
@@ -41,11 +46,11 @@ export async function transcribeNarrationWords(
       language: opts.language,
     });
     if (transcript.status === "completed" && transcript.words?.length) {
-      return transcript.words.map((w) => ({ text: w.text, start: w.start, end: w.end }));
+      return { words: transcript.words.map((w) => ({ text: w.text, start: w.start, end: w.end })) };
     }
-    return [];
-  } catch {
-    return [];
+    return { words: [], problem: transcript.error ?? "no words were heard in the narration" };
+  } catch (error) {
+    return { words: [], problem: error instanceof Error ? error.message : String(error) };
   }
 }
 

@@ -26,7 +26,8 @@ import { buildServerBundle } from "./build.js";
  * self-contained (bundleHostDeps) and the user's workspace folder reaches the
  * server via the VIBE_MCP_WORKSPACE env mapping below. Local kokoro TTS ships
  * as a pruned WASM-only runtime under server/kokoro-runtime (see
- * stageKokoroRuntime) so free narration works with zero npm steps.
+ * stageKokoroRuntime) so free narration works with zero npm steps. Local
+ * Whisper transcription runs on the same transformers.js build.
  */
 
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
@@ -171,7 +172,7 @@ const manifest = {
     "on your own provider keys, behind dry runs and cost caps. " +
     "Draft a storyboard, generate narration, backdrops, and video clips, author HTML/GSAP scenes " +
     "(scene_submit lets Claude write them in-chat), and render the result to MP4 - " +
-    "all inside the workspace folder you pick below. Free local narration (Kokoro) is bundled and needs no " +
+    "all inside the workspace folder you pick below. Free local narration (Kokoro) and transcription (Whisper) are built in and need no " +
     "install; rendering requires Google Chrome and ffmpeg on this machine.",
   author: {
     name: "VibeFrame Contributors",
@@ -228,7 +229,7 @@ const manifest = {
     openai_api_key: {
       type: "string",
       title: "OpenAI API key",
-      description: "Optional. Backdrop image generation and caption transcription.",
+      description: "Optional. Backdrop image generation.",
       sensitive: true,
       required: false,
     },
@@ -243,7 +244,7 @@ const manifest = {
       type: "string",
       title: "ElevenLabs API key",
       description:
-        "Optional. Premium narration voices (bundled kokoro TTS is the free alternative).",
+        "Optional. Premium narration voices and Scribe transcription (bundled Kokoro and Whisper are the free alternatives).",
       sensitive: true,
       required: false,
     },

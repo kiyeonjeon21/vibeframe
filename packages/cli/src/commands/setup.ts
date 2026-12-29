@@ -197,7 +197,7 @@ const AI_FEATURES: AIFeature[] = [
         envVar: "OPENAI_API_KEY",
         name: "OpenAI",
         url: "https://platform.openai.com/api-keys",
-        what: "gpt-image-2.5 image generation + editing (also Whisper, Agent)",
+        what: "gpt-image-2.5 image generation + editing (also text tasks)",
       },
     ],
     providerChoices: [
@@ -209,7 +209,7 @@ const AI_FEATURES: AIFeature[] = [
           envVar: "OPENAI_API_KEY",
           name: "OpenAI",
           url: "https://platform.openai.com/api-keys",
-          what: "gpt-image-2.5 image generation + editing (also Whisper, Agent)",
+          what: "gpt-image-2.5 image generation + editing (also text tasks)",
         },
         defaultFor: { kind: "image", value: "openai" },
       },
@@ -378,16 +378,16 @@ const AI_FEATURES: AIFeature[] = [
   {
     label: "AI editing + motion",
     desc: "captions, grade, reframe, motion graphics",
-    defaultProvider: "Scribe or Whisper (transcription) + Claude (reasoning)",
+    defaultProvider: "Scribe or local Whisper (transcription) + Claude (reasoning)",
     alsoAvailable: "",
     keyHint: "2 keys",
     keys: [
       {
-        configKey: "openai",
-        envVar: "OPENAI_API_KEY",
-        name: "OpenAI",
-        url: "https://platform.openai.com/api-keys",
-        what: "Whisper transcription (captions, jump-cut)",
+        configKey: "elevenlabs",
+        envVar: "ELEVENLABS_API_KEY",
+        name: "ElevenLabs",
+        url: "https://elevenlabs.io/app/settings/api-keys",
+        what: "Scribe transcription for captions, jump-cut (skip to use local Whisper)",
       },
       {
         configKey: "anthropic",
@@ -805,7 +805,7 @@ async function runSetupWizard(fullSetup = false, scope: Scope = "user"): Promise
         envVar: "OPENAI_API_KEY",
         name: "OpenAI",
         url: "https://platform.openai.com/api-keys",
-        what: "gpt-image-2.5 image generation + Whisper word-level transcribe",
+        what: "gpt-image-2.5 image generation",
       },
       {
         configKey: "fal",
