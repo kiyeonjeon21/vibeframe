@@ -81,6 +81,10 @@ export async function buildServerBundle({ outDir = "dist", bundleHostDeps = fals
       "onnxruntime-node/*",
       "sharp",
     ],
+    // Zod 4's `zod` and `zod/v4` are the same module. The MCP SDK imports the
+    // second, and esbuild then leaves out the call that initializes it, so the
+    // extension stops at startup with "Class3 is not a constructor".
+    ...(bundleHostDeps ? { alias: { "zod/v4": "zod" } } : {}),
     sourcemap: false,
     minify: false,
     treeShaking: true,
@@ -133,6 +137,6 @@ export async function buildServerBundle({ outDir = "dist", bundleHostDeps = fals
   console.log(`Bundle complete: ${outDir}/index.js (+ hyperframe, dotLottie and stage runtime siblings)`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   await buildServerBundle();
 }

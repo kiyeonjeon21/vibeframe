@@ -19,7 +19,7 @@ Nothing here describes the execution contract as built: that contract is the M1 
 | Runtime | Node.js `>=20`; `.nvmrc` pins 22; CI tests on Node 20, 22 and 24 | `package.json` `engines`, `packages/cli/package.json`, `packages/mcp-server/package.json`, `.nvmrc`, `.github/workflows/ci.yml` |
 | Package manager and tasks | pnpm 9.15.4 workspaces, Turborepo 2 | `package.json` `packageManager`, `pnpm-workspace.yaml`, `turbo.json` |
 | CLI framework | Commander 12 | `packages/cli/package.json` |
-| Schemas | zod 3 for tool parameters, converted to JSON Schema by a local converter | `packages/cli/src/tools/define-tool.ts`, `packages/cli/src/tools/zod-to-json-schema.ts` |
+| Schemas | zod 4 for tool parameters, converted to JSON Schema by a local converter | `packages/cli/src/tools/define-tool.ts`, `packages/cli/src/tools/zod-to-json-schema.ts` |
 | Bundling | esbuild bundles the CLI into one `dist/index.js` and the MCP server into its own bundle | `packages/cli/build.js`, `packages/mcp-server/build.js` |
 | Tests | vitest 1 | `packages/*/package.json` |
 | Media processing | FFmpeg and ffprobe as external processes, called through `execFile` without a shell | `packages/cli/src/utils/exec-safe.ts` |

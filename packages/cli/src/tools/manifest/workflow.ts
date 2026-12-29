@@ -27,8 +27,8 @@ import { failed, settle } from "./job.js";
 
 const sourceSchema = {
   file: z.string().optional().describe("Workflow YAML file, relative to the workspace. Give file or definition."),
-  definition: z.record(z.unknown()).optional().describe("The workflow definition as a JSON object (version, name, inputs, budget, steps), instead of a file."),
-  inputs: z.record(z.unknown()).optional().describe("Workflow input values by name; text is coerced to each input's declared type."),
+  definition: z.record(z.string(), z.unknown()).optional().describe("The workflow definition as a JSON object (version, name, inputs, budget, steps), instead of a file."),
+  inputs: z.record(z.string(), z.unknown()).optional().describe("Workflow input values by name; text is coerced to each input's declared type."),
 };
 
 function source(args: { file?: string; definition?: Record<string, unknown>; inputs?: Record<string, unknown> }, workingDirectory: string) {

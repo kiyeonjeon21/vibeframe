@@ -458,7 +458,7 @@ export const editModelTool = defineTool({
     file: z.string().describe("Path of the .glb file; it is never changed."),
     output: z.string().optional().describe("Path of the new .glb file (default: <name>-edited.glb beside the source)"),
     maxTriangles: z.number().int().positive().optional().describe("Simplify until about this many triangles are drawn"),
-    turn: z.number().finite().optional().describe("Turn the model about the vertical axis by this many degrees: 90 takes what points to +X to -Z, -90 to +Z"),
+    turn: z.number().optional().describe("Turn the model about the vertical axis by this many degrees: 90 takes what points to +X to -Z, -90 to +Z"),
     height: z.number().positive().optional().describe("Scale the whole model to this height in meters"),
     origin: z.enum(MODEL_ORIGINS).optional().describe("ground: centered and standing on y = 0. center: its middle at the origin."),
   }),

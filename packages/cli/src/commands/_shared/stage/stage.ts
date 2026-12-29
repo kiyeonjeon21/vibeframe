@@ -29,7 +29,7 @@ export const STAGE_ENVIRONMENTS_DIR = "assets/environments";
 export const STAGE_TEXTURES_DIR = "assets/textures";
 export const STAGE_RUNTIME = "assets/vendor/stage/runtime.js";
 
-const number = z.number().finite();
+const number = z.number();
 const vec3 = z.tuple([number, number, number]);
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, "must be a color like #1a2b3c");
 const key = { time: number.min(0), ease: z.enum(EASES).optional() };

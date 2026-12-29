@@ -1,7 +1,9 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    // Vitest no longer skips build output by itself.
+    exclude: [...configDefaults.exclude, "dist/**"],
     // No test may read a real provider key: see the setup file.
     setupFiles: ["../../scripts/vitest-hermetic-env.mts"],
   },

@@ -87,8 +87,9 @@ describe("reservations against a limit", () => {
 
   it("sums many small reservations exactly", () => {
     const s = store();
-    for (let i = 0; i < 1000; i++) {
-      s.createJob({ request: request(`k${i}`), reserve: { usd: "0.001", limit: "1.000" } });
+    // Added as floats, 100 x 0.01 is more than 1 and the last one would be refused.
+    for (let i = 0; i < 100; i++) {
+      s.createJob({ request: request(`k${i}`), reserve: { usd: "0.01", limit: "1.000" } });
     }
     expect(s.budget("1")).toMatchObject({ reserved: "1.00", remaining: "0.00" });
     expect(() =>
