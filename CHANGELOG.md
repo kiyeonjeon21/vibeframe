@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.119.4] - 2026-12-29
+
+### Added
+
+- transcribe with ElevenLabs Scribe v3 (#523)
+- transcribe with local Whisper instead of the OpenAI Whisper API (#522)
+
+### Fixed
+
+- stop paying twice for the same generation and price runs correctly (#526)
+- run local Whisper from the Windows extension and pin tested dependencies (#525)
+- keep the user's data when the installer runs again (#524)
+
 ## [0.119.3] - 2026-12-29
 
 ### Fixed
