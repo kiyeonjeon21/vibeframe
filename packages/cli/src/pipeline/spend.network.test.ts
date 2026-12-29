@@ -123,6 +123,42 @@ describe("a paid clip that could not be collected", () => {
   });
 });
 
+describe("a step parameter that is a reference", () => {
+  const IMAGES = "name: p\nbudget:\n  costUsd: 1\nsteps:\n  - id: art\n    action: generate-image\n    provider: openai\n    prompt: a paper boat\n    count: ${IMAGE_COUNT}\n";
+
+  it("is priced at its value, before anything is sent", async () => {
+    Object.assign(process.env, { OPENAI_API_KEY: "test-openai", IMAGE_COUNT: "20" });
+    const run = await executePipeline(await pipeline(IMAGES), { outputDir: workDir });
+    expect(run.budget?.abortedBy).toBe("costUsd");
+    expect(net.to("api.openai.com")).toHaveLength(0);
+
+    const plan = await executePipeline(await pipeline(IMAGES), { outputDir: workDir, dryRun: true });
+    expect(plan.budget?.abortedBy).toBe("costUsd");
+  });
+
+  it("has no known price in a dry run while it waits for an earlier step", async () => {
+    const yaml = IMAGES.replace("${IMAGE_COUNT}", "$scenes.data.count");
+    const plan = await executePipeline(await pipeline(yaml), { outputDir: workDir, dryRun: true });
+    expect(plan.steps[0].data?.estimatedCost).toBe("unknown until earlier steps have run");
+  });
+});
+
+describe("a paid request whose charge is unknown", () => {
+  const CLIPS = "name: p\nbudget:\n  costUsd: 6\nsteps:\n  - id: one\n    action: generate-video\n    provider: seedance\n    prompt: a paper boat\n";
+
+  it("counts against the budget at its upper bound, and still does after --resume", async () => {
+    net.on("POST", "queue.fal.run", /.*/, () => new Response("bad gateway", { status: 502 }));
+    const first = await executePipeline(await pipeline(CLIPS), { outputDir: workDir });
+    expect(first.steps[0]).toMatchObject({ success: false, errorKind: "unconfirmed", costEstimated: true });
+    expect(first.steps[0].costUsd).toBeGreaterThan(0);
+    const sent = submits();
+
+    const second = await executePipeline(await pipeline(CLIPS), { outputDir: workDir, resume: true });
+    expect(second.budget?.abortedBy).toBe("costUsd");
+    expect(submits()).toBe(sent);
+  });
+});
+
 describe("the budget block", () => {
   it.each([
     ["cost_usd: 5", /unknown key 'cost_usd'. Known keys: costUsd, tokens, maxToolErrors/],
@@ -147,6 +183,10 @@ describe("budget.tokens", () => {
     expect(run.steps.map((s) => [s.id, s.success])).toEqual([["one", true]]);
     expect(run.budget).toMatchObject({ tokensUsed: 1100, abortedBy: "tokens" });
     expect(run.success).toBe(false);
+    expect(net.to("api.openai.com")).toHaveLength(1);
+
+    const resumed = await executePipeline(await pipeline(`name: p\nbudget:\n  tokens: 1000\nsteps:\n${step("one")}${step("two")}`), { outputDir: workDir, resume: true });
+    expect(resumed.budget).toMatchObject({ tokensUsed: 1100, abortedBy: "tokens" });
     expect(net.to("api.openai.com")).toHaveLength(1);
   });
 });

@@ -70,25 +70,31 @@ const FREE_WHEN: Partial<Record<PipelineAction, (step: Record<string, unknown>) 
   "edit-reframe": (step) => (step.focus ?? "center") === "center",
 };
 
+/** A step as it is priced: its action and its parameters, with their references resolved. */
+type PricedStep = { action: PipelineAction } & Record<string, unknown>;
+
 /**
  * The most a step may cost. A `scene-build` step has no bound of its own: it
  * costs what its project's plan says (`plannedStepCost`) and runs under the
  * budget that is left.
  */
-function maxCostFor(step: { action: PipelineAction } & Record<string, unknown>): number {
+function maxCostFor(step: PricedStep): number {
   if (FREE_WHEN[step.action]?.(step)) return 0;
   // `?.`: a pre-v0.46.2 checkpoint step can carry no action.
   const cmd = ACTION_METADATA[step.action]?.command;
   if (!cmd) return 0;
-  const count = step.action === "generate-image" ? Math.max(1, Number(step.count) || 1) : 1;
+  const count = step.action === "generate-image" ? Math.max(1, numberParam(step.count) ?? 1) : 1;
   return (COST_ESTIMATES[cmd]?.max ?? 0) * count;
 }
 
-/** What a dry run says a step may cost; undefined when that is only known once earlier steps have run. */
-async function plannedStepCost(step: PipelineStep, outputDir: string): Promise<number | undefined> {
+/** What a dry run says a step may cost, or why that is not known yet. */
+async function plannedStepCost(step: PricedStep, outputDir: string): Promise<number | string> {
+  if (step.action === "generate-image" && step.count !== undefined && numberParam(step.count) === undefined) {
+    return "unknown until earlier steps have run";
+  }
   if (step.action !== "scene-build") return maxCostFor(step);
   const options = sceneBuildOptions(step, outputDir);
-  if (!existsSync(options.projectDir)) return undefined;
+  if (!existsSync(options.projectDir)) return "unknown until its project exists";
   const { createBuildPlan } = await import("../commands/_shared/build-plan.js");
   return (await createBuildPlan(options)).estimatedCostUsd;
 }
@@ -116,10 +122,11 @@ function sceneBuildOptions(params: Record<string, unknown>, outputDir: string) {
 /**
  * What a finished step cost: what the step reported itself, else its metered
  * provider usage, else (for a successful step that metered nothing, such as
- * image or video generation) its COST_ESTIMATES upper bound.
+ * image or video generation) its COST_ESTIMATES upper bound. A request that may
+ * have been billed (`unconfirmed`) counts at that upper bound too.
  */
 function stepCost(
-  step: { action: PipelineAction } & Record<string, unknown>,
+  step: PricedStep,
   result: StepResult,
   usage: readonly UsageRecord[],
 ): { costUsd: number; estimated: boolean } {
@@ -128,7 +135,7 @@ function stepCost(
     const cost = costOfUsage(usage, maxCostFor(step));
     return { costUsd: cost.costUsd, estimated: cost.estimated };
   }
-  if (!result.success) return { costUsd: 0, estimated: false };
+  if (!result.success && result.errorKind !== "unconfirmed") return { costUsd: 0, estimated: false };
   const max = maxCostFor(step);
   return { costUsd: max, estimated: max > 0 };
 }
@@ -847,6 +854,8 @@ interface PendingStep {
 interface CheckpointState {
   /** Spent by steps that failed, in this run and the ones it resumed. */
   failedCostUsd?: number;
+  /** Tokens used by this run and the ones it resumed. */
+  tokensUsed?: number;
   pendingSteps?: PendingStep[];
   completedSteps: Array<{
     id: string;
@@ -884,6 +893,7 @@ export async function executePipeline(
   const results: StepResult[] = [];
   const pendingSteps = new Map<string, PendingStep>();
   let failedCostUsd = 0;
+  let resumedTokens = 0;
   const startTime = Date.now();
 
   // Load checkpoint if resuming
@@ -904,6 +914,7 @@ export async function executePipeline(
       }
       for (const pending of checkpoint.pendingSteps ?? []) pendingSteps.set(pending.id, pending);
       failedCostUsd = checkpoint.failedCostUsd ?? 0;
+      resumedTokens = checkpoint.tokensUsed ?? 0;
     }
   }
 
@@ -920,15 +931,15 @@ export async function executePipeline(
 
     for (const step of manifest.steps) {
       const unresolvedRefs = findUnresolvedRefs(step as unknown as Record<string, unknown>, availableIds);
-      const planned = await plannedStepCost(step, outputDir);
-      const max = planned ?? 0;
+      const planned = await plannedStepCost({ ...resolveStepParams(step, new Map()), action: step.action }, outputDir);
+      const max = typeof planned === "number" ? planned : 0;
       totalMaxCost += max;
 
       plan.push({
         id: step.id,
         action: step.action,
         max,
-        estimatedCost: planned === undefined ? "unknown until its project exists" : max > 0 ? `≤$${max.toFixed(2)}` : undefined,
+        estimatedCost: typeof planned === "string" ? planned : max > 0 ? `≤$${max.toFixed(2)}` : undefined,
         unresolvedRefs: unresolvedRefs.length > 0 ? unresolvedRefs : undefined,
       });
 
@@ -966,7 +977,7 @@ export async function executePipeline(
 
   // Budget tracking — seed from already-completed steps so resume enforces
   // pipeline-wide budget (not just this-run budget).
-  const budgetUsage: BudgetUsage = { estimatedCostUsd: failedCostUsd, tokensUsed: 0, toolErrors: 0 };
+  const budgetUsage: BudgetUsage = { estimatedCostUsd: failedCostUsd, tokensUsed: resumedTokens, toolErrors: 0 };
   for (const pending of pendingSteps.values()) budgetUsage.estimatedCostUsd += pending.costUsd;
   for (const cs of completedSteps.values()) {
     budgetUsage.estimatedCostUsd += cs.costUsd ?? maxCostFor(manifest.steps.find((s) => s.id === cs.id) ?? { action: cs.action });
@@ -995,6 +1006,7 @@ export async function executePipeline(
         ...(typeof s.costUsd === "number" ? { costUsd: s.costUsd } : {}),
       })),
       ...(failedCostUsd > 0 ? { failedCostUsd } : {}),
+      ...(budgetUsage.tokensUsed > 0 ? { tokensUsed: budgetUsage.tokensUsed } : {}),
       ...(pendingSteps.size > 0 ? { pendingSteps: Array.from(pendingSteps.values()) } : {}),
     };
     await writeFile(resolve(outputDir, CHECKPOINT_FILE), yamlStringify(checkpoint, { indent: 2 }), "utf-8");
@@ -1009,6 +1021,9 @@ export async function executePipeline(
     }
 
     const stepStart = Date.now();
+    const resolvedParams = resolveStepParams(step, completedSteps);
+    // Priced after resolving: a referenced `count` must not pass the budget as one image.
+    const priced: PricedStep = { ...resolvedParams, action: step.action };
     let result: StepResult | undefined;
     let usage: readonly UsageRecord[] = [];
 
@@ -1035,7 +1050,7 @@ export async function executePipeline(
         );
       }
       if (effectiveBudget?.costUsd !== undefined) {
-        const projected = budgetUsage.estimatedCostUsd + maxCostFor(step);
+        const projected = budgetUsage.estimatedCostUsd + maxCostFor(priced);
         if (projected > effectiveBudget.costUsd) {
           budgetUsage.abortedBy = "costUsd";
           return stopped(
@@ -1046,7 +1061,6 @@ export async function executePipeline(
       }
 
       const handler = ACTION_HANDLERS[step.action];
-      const resolvedParams = resolveStepParams(step as unknown as Record<string, unknown>, completedSteps);
       const context: StepContext =
         effectiveBudget?.costUsd !== undefined ? { budgetLeftUsd: roundUsd(effectiveBudget.costUsd - budgetUsage.estimatedCostUsd) } : {};
 
@@ -1071,7 +1085,7 @@ export async function executePipeline(
     }
     result.duration = Date.now() - stepStart;
 
-    const cost = stepCost(step, result, usage);
+    const cost = stepCost(priced, result, usage);
     result.costUsd = cost.costUsd;
     if (cost.estimated) result.costEstimated = true;
     budgetUsage.estimatedCostUsd = roundUsd(budgetUsage.estimatedCostUsd + cost.costUsd);

@@ -3,6 +3,8 @@
  * token formula, every other provider at the command's tier upper bound.
  */
 
+import { resolve } from "node:path";
+
 import { estimateSeedanceVideoCostUsd, resolveSeedanceVariant } from "@vibeframe/ai-providers";
 import { ffprobeDuration } from "../../utils/exec-safe.js";
 import { lookupCostEstimateUpperBound } from "../output.js";
@@ -16,9 +18,9 @@ export async function referenceVideoSeconds(refVideos: string[] | undefined): Pr
   if (!refVideos?.length) return undefined;
   let total = 0;
   for (const video of refVideos) {
-    if (/^(https?|data):/i.test(video)) return "unknown";
     try {
-      total += await ffprobeDuration(video);
+      // An absolute path: ffprobe would open a URL or a protocol such as `concat:` itself.
+      total += await ffprobeDuration(resolve(video));
     } catch {
       return "unknown";
     }
