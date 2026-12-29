@@ -22,14 +22,15 @@ env:
   ONNXRUNTIME_NODE_INSTALL_CUDA: skip
 
 jobs:
-  # Runs without the publish job's credentials: FFmpeg comes from a cache that
-  # other workflows write to. As in CI, some tests skip or fail without FFmpeg.
-  test:
+  # Runs no repository code and restores no cache, so the other jobs can trust
+  # the tag and the commit it names.
+  resolve:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
+      sha: ${{ steps.resolve.outputs.sha }}
 
     steps:
       # Resolve the release tag from either an explicit workflow_dispatch input
@@ -52,12 +53,28 @@ jobs:
             echo "Invalid release tag: $TAG" >&2
             exit 1
           fi
+          # An annotated tag lists its commit last, as `<tag>^{}`.
+          SHA=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$TAG" "refs/tags/$TAG^{}" | tail -1 | cut -f1)
+          if [[ -z "$SHA" ]]; then
+            echo "Tag not found: $TAG" >&2
+            exit 1
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "Resolved release tag: $TAG"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: $TAG ($SHA)"
 
+  # Runs without the publish job's credentials: FFmpeg comes from a cache that
+  # other workflows write to. As in CI, some tests skip or fail without FFmpeg.
+  test:
+    needs: resolve
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ steps.resolve.outputs.tag }}
+          ref: ${{ needs.resolve.outputs.sha }}
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -85,7 +102,7 @@ jobs:
           CI: true
 
   publish:
-    needs: test
+    needs: [resolve, test]
     runs-on: ubuntu-latest
     permissions:
       # `contents: write` lets the gh-release step create the GitHub
@@ -99,11 +116,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.test.outputs.tag }}
+          ref: ${{ needs.resolve.outputs.sha }}
 
       - name: Verify package version matches tag
         env:
-          RELEASE_TAG: ${{ needs.test.outputs.tag }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
         run: |
           TAG_VERSION="${RELEASE_TAG#v}"
           PACKAGE_VERSION=$(node -p "require('./package.json').version")
@@ -122,7 +139,8 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 22
-          cache: pnpm
+          # No shared cache here: this job can publish to npm.
+          package-manager-cache: false
           registry-url: https://registry.npmjs.org
 
       # Trusted Publishing needs npm 11.5.1 or later; Node 22 ships npm 10.
@@ -187,7 +205,7 @@ jobs:
         if: ${{ !inputs.dry-run }}
         id: notes
         env:
-          RELEASE_TAG: ${{ needs.test.outputs.tag }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
         run: |
           VERSION="${RELEASE_TAG#v}"
           # Extract the section between `## [VERSION]` and the next `## [`
@@ -206,8 +224,8 @@ jobs:
         if: ${{ !inputs.dry-run }}
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ needs.test.outputs.tag }}
-          name: ${{ needs.test.outputs.tag }}
+          tag_name: ${{ needs.resolve.outputs.tag }}
+          name: ${{ needs.resolve.outputs.tag }}
           body_path: /tmp/release-notes.md
           files: packages/mcp-server/dist-mcpb/*.mcpb
           draft: false
