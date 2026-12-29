@@ -119,7 +119,7 @@ Prices are list prices. Commands report `costUsd` as metered usage (tokens, char
 
 | Provider | Model | ID | Aliases | Status | Price | Notes |
 |---|---|---|---|---|---|---|
-| elevenlabs | **ElevenLabs Scribe v2** (default) | `scribe_v2` | `scribe` | GA | $0.22 / hour | Word timestamps; first choice of `--stt auto` when ELEVENLABS_API_KEY is set |
+| elevenlabs | **ElevenLabs Scribe v3** (default) | `scribe_v3` | `scribe` | GA | $0.2 / hour | Word timestamps; first choice of `--stt auto` when ELEVENLABS_API_KEY is set |
 | local | **Whisper small** (default) | `onnx-community/whisper-small_timestamped` | `whisper-small` | GA | $0 / minute | Runs locally; ~250 MB download on first use; word timestamps |
 
 ### Choosing a model

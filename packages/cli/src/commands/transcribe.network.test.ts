@@ -63,7 +63,7 @@ describe("audio_transcribe", () => {
     const [request] = net.requests;
     expect(request.headers["xi-api-key"]).toBe("test-elevenlabs");
     const form = request.body as FormData;
-    expect(form.get("model_id")).toBe("scribe_v2");
+    expect(form.get("model_id")).toBe("scribe_v3");
     expect((form.get("file") as File).name).toBe("talk.wav");
     expect(readFileSync(output, "utf-8")).toBe(
       "1\n00:00:00,000 --> 00:00:02,000\nUm, so the paper boat drifts.\n\n2\n00:00:02,600 --> 00:00:03,700\nIt floats away.\n"

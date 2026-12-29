@@ -53,14 +53,14 @@ describe("costOfUsage", () => {
     const inferred: UsageRecord = {
       provider: "elevenlabs",
       kind: "transcription",
-      model: "scribe_v2",
+      model: "scribe_v3",
       amount: { unit: "seconds", count: 3600 },
       estimated: true,
       at: 0,
     };
     const cost = costOfUsage([inferred], 0.1, NOV_2026);
-    expect(cost).toMatchObject({ costUsd: 0.22, estimated: true });
-    expect(cost.warnings[0]).toContain("elevenlabs scribe_v2");
+    expect(cost).toMatchObject({ costUsd: 0.2, estimated: true });
+    expect(cost.warnings[0]).toContain("elevenlabs scribe_v3");
   });
 });
 

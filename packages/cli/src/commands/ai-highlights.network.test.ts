@@ -208,7 +208,7 @@ describe.skipIf(!hasFfmpeg)("vibe remix highlights", () => {
     expect(envelope).toMatchInlineSnapshot(`
       {
         "command": "remix highlights",
-        "costUsd": 0.004257,
+        "costUsd": 0.004233,
         "data": {
           "criteria": "all",
           "highlights": [
@@ -422,7 +422,7 @@ describe.skipIf(!hasFfmpeg)("vibe remix highlights", () => {
     expect(json.envelope).toMatchInlineSnapshot(`
       {
         "command": "remix highlights",
-        "costUsd": 0.004257,
+        "costUsd": 0.004233,
         "data": {
           "criteria": "all",
           "highlights": [],
@@ -616,8 +616,8 @@ describe.skipIf(!hasFfmpeg)("vibe remix highlights", () => {
     const reply = await buildMcpDispatcher(manifest)("remix_highlights", { media: video, output: "hl.json" });
     const envelope = JSON.parse(normalize(reply.content[0].text)) as Record<string, unknown>;
 
-    // Metered like the CLI: 4.2 s of Scribe ($0.22/h) plus the Claude reply ($0.004).
-    expect(envelope).toMatchObject({ success: true, highlights: 2, totalDuration: 3.7, outputPath: "<dir>/hl.json", costUsd: 0.004257 });
+    // Metered like the CLI: 4.2 s of Scribe ($0.20/h) plus the Claude reply ($0.004).
+    expect(envelope).toMatchObject({ success: true, highlights: 2, totalDuration: 3.7, outputPath: "<dir>/hl.json", costUsd: 0.004233 });
     expect(files()).toEqual(["hl.json"]);
   });
 });
@@ -693,7 +693,7 @@ describe.skipIf(!hasFfmpeg)("vibe remix auto-shorts", () => {
     expect(envelope).toMatchInlineSnapshot(`
       {
         "command": "remix auto-shorts",
-        "costUsd": 0.004257,
+        "costUsd": 0.004233,
         "data": {
           "aspect": "9:16",
           "outputPath": "<dir>/out/best.mp4",
@@ -1037,7 +1037,7 @@ describe.skipIf(!hasFfmpeg)("vibe remix auto-shorts", () => {
 
     expect(envelope).toMatchObject({
       success: true,
-      costUsd: 0.004257,
+      costUsd: 0.004233,
       shorts: 1,
       shortsDetails: [{ index: 1, duration: 2, confidence: 0.92, outputPath: "<dir>/shorts/talk-short-1.mp4" }],
     });

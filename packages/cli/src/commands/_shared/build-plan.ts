@@ -279,7 +279,7 @@ function narrationExtension(provider: string): "mp3" | "wav" {
     ? speechAudioExtension(provider as SpeechGeneratorProvider)
     : "mp3";
 }
-/** Word-level transcription with Scribe is $0.22/hour and a beat is ~10-20s, so this is an upper bound. Local Whisper is free. */
+/** Word-level transcription with Scribe is $0.20/hour and a beat is ~10-20s, so this is an upper bound. Local Whisper is free. */
 const TRANSCRIPT_COST_USD = 0.002;
 const SUPPORTED_BUILD_IMAGE_PROVIDERS = ["openai", "gemini", "grok"] as const;
 

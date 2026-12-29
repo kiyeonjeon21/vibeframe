@@ -129,7 +129,7 @@ describe("Scribe transcription contract", () => {
     expect(request.headers["xi-api-key"]).toBe("xi-test");
     expect(request.headers.authorization).toBeUndefined();
     const form = request.body as FormData;
-    expect(form.get("model_id")).toBe("scribe_v2");
+    expect(form.get("model_id")).toBe("scribe_v3");
     expect(form.get("timestamps_granularity")).toBe("word");
     expect(form.get("tag_audio_events")).toBe("false");
     expect(form.get("language_code")).toBe("en");
@@ -138,7 +138,7 @@ describe("Scribe transcription contract", () => {
     expect(file.name).toBe("audio.wav");
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(wav);
 
-    expect(result).toMatchObject({ text: reply.text, language: "eng", model: "scribe_v2" });
+    expect(result).toMatchObject({ text: reply.text, language: "eng", model: "scribe_v3" });
     expect(result.segments?.map((s) => s.text)).toEqual(["Um, the boat drifts.", "It floats,", "okay?"]);
     expect(result.words?.[0]).toEqual({ text: "Um,", start: 0, end: 0.3 });
   });
@@ -161,7 +161,7 @@ describe("Scribe transcription contract", () => {
     net.on("POST", "api.elevenlabs.io", /^\/v1\/speech-to-text$/, () => jsonResponse(reply));
     const scribe = await createTranscriber("elevenlabs", "xi-test");
     await scribe.transcribeAudio({ audio: wav, model: "scribe" });
-    expect((net.requests[0].body as FormData).get("model_id")).toBe("scribe_v2");
+    expect((net.requests[0].body as FormData).get("model_id")).toBe("scribe_v3");
 
     await expect(scribe.transcribeAudio({ audio: wav, model: "scribe_v1" })).rejects.toMatchObject({ kind: "invalid-request" });
     expect(net.requests).toHaveLength(1);

@@ -68,7 +68,7 @@ describe.skipIf(!hasFfmpeg)("vibe audio transcribe --dry-run", () => {
 
     const pricePerHour = findModel("elevenlabs", "transcription")!.price!.usd;
     expect(envelope).toMatchObject({ command: "audio transcribe", dryRun: true });
-    expect(envelope.data).toMatchObject({ params: { provider: "elevenlabs", model: "scribe_v2" } });
+    expect(envelope.data).toMatchObject({ params: { provider: "elevenlabs", model: "scribe_v3" } });
     expect((envelope.data as { params: { durationSec: number } }).params.durationSec).toBeCloseTo(6, 0);
     expect(envelope.costUsd).toBeCloseTo((6 / 3600) * pricePerHour, 6);
     expect(net.requests).toHaveLength(0);
