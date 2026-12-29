@@ -551,7 +551,7 @@ sceneCommand
         // Speech and its transcript have no price before they run, so only then does the ceiling apply.
         costUsd: speaks
           ? lookupCostEstimateUpperBound("scene add")
-          : pictures ? estimateImageCostUsd(options.imageProvider ?? "gemini", undefined, 1).costUsd : 0,
+          : pictures ? estimateImageCostUsd({ provider: options.imageProvider ?? "gemini" }).costUsd : 0,
         data: {
           params: {
             name,
@@ -628,7 +628,7 @@ sceneCommand
         // The narration is metered; the backdrop image is not, so its list price is added.
         const metered = actualCostSince(startedAt, 0);
         const image = result.imagePath
-          ? estimateImageCostUsd((options.imageProvider as string | undefined) ?? "gemini", undefined, 1)
+          ? estimateImageCostUsd({ provider: (options.imageProvider as string | undefined) ?? "gemini" })
           : undefined;
         outputSuccess({
           command: "scene add",

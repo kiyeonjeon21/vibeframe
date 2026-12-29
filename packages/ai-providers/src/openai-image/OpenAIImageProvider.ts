@@ -27,8 +27,8 @@ export type GPTImageModel =
   | "gpt-image-2";
 
 /**
- * GPT Image quality tiers. GPT Image 2, 2.5, and 2.6 high is $0.211 per
- * 1024x1024 image (OpenAI pricing, 2026-10-04; 2.6 unchanged 2026-11-04).
+ * GPT Image quality tiers we send. 2.5 and 2.6 also have `xhigh` and `max`.
+ * Prices per tier are in the model catalog.
  */
 export type GPTImageQuality = "low" | "medium" | "high";
 

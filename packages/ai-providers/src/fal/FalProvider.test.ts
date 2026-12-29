@@ -203,15 +203,23 @@ describe("estimateSeedanceVideoCostUsd", () => {
     expect(estimateSeedanceVideoCostUsd({ durationSec: 5, resolution: "720p", aspectRatio: "1:1" })).toBe(0.85);
   });
 
-  it("applies the 0.6x reference-video discount", () => {
-    const base = estimateSeedanceVideoCostUsd({ durationSec: 5, resolution: "720p", aspectRatio: "16:9" });
-    const withVideo = estimateSeedanceVideoCostUsd({
-      durationSec: 5,
-      resolution: "720p",
-      aspectRatio: "16:9",
-      hasVideoReference: true,
-    });
-    expect(withVideo).toBeCloseTo(base * 0.6, 2);
+  it("bills the seconds of reference video too, at the reference rate", () => {
+    const clip = { durationSec: 5, resolution: "720p", aspectRatio: "16:9" };
+    // 720p 16:9 is 21,600 tokens per second; 2.0 with a reference video is $0.0086016 per 1K.
+    expect(estimateSeedanceVideoCostUsd({ ...clip, referenceVideoSec: 10 })).toBeCloseTo(21.6 * 0.0086016 * 15, 2);
+    // 2.5: $0.0128 per 1K at 720p and $0.0140 at 1080p (48,600 tokens per second).
+    expect(estimateSeedanceVideoCostUsd({ ...clip, variant: "seedance-2.5", referenceVideoSec: 10 })).toBeCloseTo(21.6 * 0.0128 * 15, 2);
+    expect(estimateSeedanceVideoCostUsd({ ...clip, resolution: "1080p", variant: "seedance-2.5", referenceVideoSec: 10 })).toBeCloseTo(48.6 * 0.014 * 15, 1);
+    // A reference video costs more than none once it is longer than the discount saves.
+    expect(estimateSeedanceVideoCostUsd({ ...clip, referenceVideoSec: 10 })).toBeGreaterThan(estimateSeedanceVideoCostUsd(clip));
+  });
+
+  it("prices a reference video of unknown length at the most the model accepts", () => {
+    const clip = { durationSec: 5, resolution: "720p", aspectRatio: "16:9" };
+    expect(estimateSeedanceVideoCostUsd({ ...clip, referenceVideoSec: "unknown" })).toBe(estimateSeedanceVideoCostUsd({ ...clip, referenceVideoSec: 15 }));
+    expect(estimateSeedanceVideoCostUsd({ ...clip, variant: "seedance-2.5-flash", referenceVideoSec: "unknown" })).toBe(
+      estimateSeedanceVideoCostUsd({ ...clip, variant: "seedance-2.5-flash", referenceVideoSec: 30.2 }),
+    );
   });
 
   it("prices Seedance 2.5 Flash at fal's published per-second rates", () => {

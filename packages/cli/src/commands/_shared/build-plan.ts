@@ -5,6 +5,8 @@ import { getApiKeyFromConfig } from "../../config/index.js";
 import { PROVIDER_ENV_VARS } from "../../config/schema.js";
 import { loadEnv } from "../../utils/api-key.js";
 import { estimateImageCostUsd } from "./image-cost.js";
+import { characterSheet } from "./character-sheet.js";
+import { narrationCostUsd } from "./narration-cost.js";
 import { selectBeats } from "./beat-selection.js";
 import { forces, type BuildForce } from "./build-force.js";
 import { chooseBeatVideo, resolveVideoTier, type BeatVideoChoice } from "./build-video-settings.js";
@@ -41,6 +43,7 @@ import {
   assetFreshnessFromMetadata,
   assetMetadataPath,
   isPromotedSlot,
+  keptNarrationKey,
   readAssetMetadata,
   type AssetFreshness,
 } from "./build-asset-metadata.js";
@@ -205,11 +208,14 @@ export interface CreateBuildPlanOptions {
 
 /**
  * One build image (backdrop, keyframe, character sheet) at the catalog price
- * for its provider, model, and size: what the build reserves against the
+ * for its provider, model, size, and quality: what the build reserves against the
  * cost cap and what its take records when the provider meters nothing.
  */
-export function buildImageCostUsd(provider: string, model: string | undefined, size: string | undefined): number {
-  return estimateImageCostUsd(provider, model, 1, undefined, size).costUsd;
+export function buildImageCostUsd(
+  provider: string,
+  image: { model?: string; size?: string; quality?: string; /** Character sheets sent in. */ inputImages?: number }
+): number {
+  return estimateImageCostUsd({ provider, ...image }).costUsd;
 }
 const VIDEO_COST_USD = 5;
 
@@ -257,22 +263,6 @@ export async function buildVideoCostUsd(
   return VIDEO_COST_USD;
 }
 const MUSIC_COST_USD = 0.5;
-const ELEVENLABS_NARRATION_COST_USD = 0.05;
-/** gemini-3.8-flash-tts is ~$0.0135/min of audio until 2026-12-31, then ~$0.027; a beat is ~10-20s. Includes retry headroom. */
-const GEMINI_NARRATION_COST_USD = 0.01;
-
-/**
- * Per-beat narration cost by resolved TTS provider. Kokoro runs locally and
- * costs $0 — a flat per-narration charge here is what made zero-key builds
- * report phantom spend. Shared by the dry-run estimate and the post-build
- * actuals so the two can never disagree.
- */
-export function narrationCostUsd(provider: string | undefined): number {
-  if (provider === "elevenlabs") return ELEVENLABS_NARRATION_COST_USD;
-  if (provider === "gemini") return GEMINI_NARRATION_COST_USD;
-  return 0;
-}
-
 /** The narration file extension for a resolved TTS provider (Gemini and Kokoro speak WAV). */
 function narrationExtension(provider: string): "mp3" | "wav" {
   return (SPEECH_GENERATOR_PROVIDERS as readonly string[]).includes(provider)
@@ -364,6 +354,7 @@ export async function createBuildPlan(opts: CreateBuildPlanOptions): Promise<Bui
   const mode = opts.mode ?? config.config.build.mode;
   const imageQuality = opts.imageQuality ?? config.config.build.imageQuality ?? "hd";
   const imageSize = opts.imageSize ?? config.config.build.imageSize ?? defaultImageSize(config.config.aspect);
+  const buildImage = { model: opts.imageModel, size: imageSize, quality: imageQuality };
   const videoRatio = videoAspectRatio(config.config.aspect);
   // The video tier: `--tier`, else `build.video.tier`. Its settings apply below.
   const videoTier = resolveVideoTier(opts.videoTier, config.config.build.video);
@@ -474,7 +465,7 @@ export async function createBuildPlan(opts: CreateBuildPlanOptions): Promise<Bui
     const videoCue = videoPrompt ?? videoReference?.raw ?? keyframePrompt;
     const musicCue = musicPrompt ?? musicReference?.raw;
     const videoProvider = beatVideoProvider(cue);
-    const narrationCost = narrationCostUsd(resolved.narration.resolved);
+    const narrationCost = narrationCostUsd(resolved.narration.resolved, narrationText ?? "");
     const narrationCache =
       narrationText && !narrationReference
         ? narrationCacheDescriptor({
@@ -555,6 +546,11 @@ export async function createBuildPlan(opts: CreateBuildPlanOptions): Promise<Bui
                 `assets/narration-${beat.id}.wav`,
               ]) ?? `assets/narration-${beat.id}.${narrationCache?.ext ?? "mp3"}`,
             cache: narrationCache,
+            legacyCacheKey: keptNarrationKey(readAssetMetadata(projectDir, "narration", beat.id), {
+              cue: narrationCue,
+              voice,
+              requested: resolved.narration.requested,
+            }),
             reference: narrationReference,
             projectDir,
             force: forces(opts.force, "narration"),
@@ -574,7 +570,7 @@ export async function createBuildPlan(opts: CreateBuildPlanOptions): Promise<Bui
             reference: backdropReference,
             projectDir,
             force: forces(opts.force, "backdrop"),
-            cost: buildImageCostUsd(resolved.image.resolved, opts.imageModel, imageSize),
+            cost: buildImageCostUsd(resolved.image.resolved, buildImage),
             active: includeAssets,
           })
         : null;
@@ -591,7 +587,7 @@ export async function createBuildPlan(opts: CreateBuildPlanOptions): Promise<Bui
             reference: null,
             projectDir,
             force: forces(opts.force, "keyframe"),
-            cost: buildImageCostUsd(resolved.image.resolved, opts.imageModel, imageSize),
+            cost: buildImageCostUsd(resolved.image.resolved, { ...buildImage, inputImages: characterRefs.length }),
             active: includeAssets,
           })
         : null;
@@ -664,9 +660,9 @@ export async function createBuildPlan(opts: CreateBuildPlanOptions): Promise<Bui
       }
       if (asset.reason === "canonical-unknown") {
         warnings.push(
-          `${asset.kind} asset for beat "${beat.id}" exists without freshness metadata; use --force if the cue changed.`
+          `${asset.kind} asset for beat "${beat.id}" exists without freshness metadata; use --force ${asset.kind} if the cue changed.`
         );
-        retryWith.push(`vibe build ${projectDir} --beat ${beat.id} --stage assets --force --json`);
+        retryWith.push(`vibe build ${projectDir} --beat ${beat.id} --stage assets --force ${asset.kind} --json`);
       }
     }
     if (narration?.willGenerate) noteProviderNeed(resolved.narration, "Narration");
@@ -802,11 +798,21 @@ export async function createBuildPlan(opts: CreateBuildPlanOptions): Promise<Bui
       const toGenerate = resolveCharacters(parsed.frontmatter).filter(
         (c) =>
           referenced.has(c.name) &&
+          !c.imagePath &&
           c.prompt &&
-          (forces(opts.force, "character") || !existsSync(join(projectDir, `assets/character-${c.name}.png`)))
+          characterSheet({
+            projectDir,
+            name: c.name,
+            description: c.prompt,
+            provider: resolved.image.resolved,
+            quality: imageQuality,
+            size: imageSize,
+            model: opts.imageModel,
+            force: opts.force,
+          }).state === "generate"
       );
       if (toGenerate.length > 0) {
-        estimatedCostUsd += toGenerate.length * buildImageCostUsd(resolved.image.resolved, opts.imageModel, imageSize);
+        estimatedCostUsd += toGenerate.length * buildImageCostUsd(resolved.image.resolved, buildImage);
         missing.add("assets");
       }
     }

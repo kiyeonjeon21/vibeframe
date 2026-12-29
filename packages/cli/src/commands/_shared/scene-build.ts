@@ -67,7 +67,6 @@ import { scaffoldSceneProject } from "./scene-project.js";
 import {
   buildVideoCostUsd,
   createBuildPlan,
-  narrationCostUsd,
   type BuildPlanResult,
   type BuildStage,
 } from "./build-plan.js";
@@ -84,7 +83,6 @@ import {
 } from "./root-sync.js";
 import {
   backdropCacheDescriptor,
-  characterCacheDescriptor,
   keyframeCacheKeys,
   type BuildAssetKind,
   imageRatioForSize,
@@ -101,6 +99,7 @@ import {
 import {
   assetMetadataPath,
   isFreshCanonicalAsset,
+  keptNarrationKey,
   isPromotedSlot,
   recordAssetCheck,
   readAssetMetadata,
@@ -115,6 +114,7 @@ import {
   BuildBudget,
   OVER_BUDGET,
   describeRefusals,
+  describeUnconfirmed,
   failedUnbilled,
   costCapRetries,
   resolveCostCap,
@@ -131,6 +131,8 @@ import {
 import { contractQuality } from "./image-jobs.js";
 import { executeSceneRepair, type SceneRepairResult } from "./scene-repair.js";
 import { parseTtsProviderName } from "./tts-providers.js";
+import { characterSheet } from "./character-sheet.js";
+import { narrationCostUsd } from "./narration-cost.js";
 import { resolveTtsProvider, TtsKeyMissingError, type TtsProviderName } from "./tts-resolve.js";
 import { resolveSceneBuildMode, type SceneBuildMode } from "./scene-build-mode.js";
 import { writeImageFile } from "../../utils/image-file.js";
@@ -852,6 +854,8 @@ export async function executeSceneBuild(opts: SceneBuildOptions): Promise<SceneB
     );
     beatOutcomes = primitiveResults.map((result) => result.outcome);
     pendingJobs = primitiveResults.flatMap((result) => result.jobs);
+    warnings.push(...primitiveResults.flatMap((result) => result.warnings));
+    if (budget.unconfirmed.length > 0) warnings.push(describeUnconfirmed(budget.unconfirmed));
     const assetFailed = beatOutcomes.some(
       (beat) =>
         beat.narrationStatus === "failed" ||
@@ -930,7 +934,7 @@ export async function executeSceneBuild(opts: SceneBuildOptions): Promise<SceneB
   }
 
   if (stageReports.assets.status === "failed") {
-    const failure = summarizeAssetFailure(beatOutcomes, projectDir);
+    const failure = summarizeAssetFailure(beatOutcomes, projectDir, budget.unconfirmed);
     stageReports.assets.retryWith = unique([
       ...stageReports.assets.retryWith,
       ...failure.retryWith,
@@ -1405,6 +1409,7 @@ interface BeatDispatchContext {
 interface BeatPrimitiveResult {
   outcome: BeatBuildOutcome;
   jobs: JobRecord[];
+  warnings: string[];
 }
 
 /** A beat's assets other than its clip. */
@@ -1575,6 +1580,7 @@ async function beatPrimitiveResult(
       musicDurationSec: music.durationSec,
     },
     jobs: [video.job, music.job].filter((job): job is JobRecord => Boolean(job)),
+    warnings: [video.uncollected, music.uncollected].filter((warning): warning is string => Boolean(warning)),
   };
 }
 
@@ -1582,6 +1588,8 @@ interface PrimitiveOutcome {
   status: PrimitiveStatus;
   path?: string;
   error?: string;
+  /** Why a pending job could not be collected yet, when it is not only still running. */
+  uncollected?: string;
   durationSec?: number;
   job?: JobRecord;
   provider?: string;
@@ -1707,7 +1715,7 @@ async function dispatchNarration(beat: Beat, ctx: BeatDispatchContext): Promise<
   ]);
   if (existingRel && !forces(ctx.force, "narration")) {
     const metadata = readAssetMetadata(ctx.projectDir, "narration", beat.id);
-    if (!metadata || (metadata.cue === text && (!voice || metadata.options?.voice === voice))) {
+    if (!metadata || keptNarrationKey(metadata, { cue: text, voice, requested: ctx.ttsProvider })) {
       ctx.onProgress({ type: "narration-cached", beatId: beat.id, path: existingRel });
       return {
         status: "cached",
@@ -1724,7 +1732,7 @@ async function dispatchNarration(beat: Beat, ctx: BeatDispatchContext): Promise<
 
   let resolution;
   try {
-    resolution = await resolveTtsProvider(parseTtsProviderName(ctx.ttsProvider));
+    resolution = await resolveTtsProvider(parseTtsProviderName(ctx.ttsProvider), { cwd: ctx.projectDir });
   } catch (err) {
     const error = err instanceof TtsKeyMissingError ? err.message : (err as Error).message;
     ctx.onProgress({ type: "narration-failed", beatId: beat.id, error });
@@ -1811,12 +1819,12 @@ async function dispatchNarration(beat: Beat, ctx: BeatDispatchContext): Promise<
       model: spoken.model,
       outputs: spoken.success && spoken.audioBuffer ? [abs] : [],
       error: spoken.error ? { message: spoken.error, ...(spoken.errorKind ? { kind: spoken.errorKind } : {}) } : undefined,
-      fallbackCost: () => ({ usd: narrationCostUsd(resolution.provider), basis: "estimate" }),
+      fallbackCost: () => ({ usd: narrationCostUsd(resolution.provider, text, spoken.model), basis: "estimate" }),
     }),
   );
   const paid = { beatId: beat.id, asset: "narration" };
   const result = await ctx.budget.spend(
-    { ...paid, estimateUsd: narrationCostUsd(resolution.provider) },
+    { ...paid, estimateUsd: narrationCostUsd(resolution.provider, text) },
     speak,
     failedUnbilled
   );
@@ -1982,20 +1990,6 @@ interface CharacterBuildResult {
   failures: string[];
 }
 
-/** Turnaround character-sheet prompt — leads with a frontal face close-up so
- * downstream scene edits have a strong identity anchor (faces in a pure
- * turnaround are too small to hold identity across scenes). */
-function characterSheetPrompt(name: string, description: string): string {
-  return [
-    `Character reference sheet of an original fictional character named ${name}: ${description}.`,
-    "Top row: ONE large, sharp, evenly-lit frontal close-up of the FACE (head and shoulders) as the primary identity anchor — clear eyes, nose, jawline, and skin detail.",
-    "Bottom row: three full-body views side by side — front, side profile, and back.",
-    "The face, facial features, hairstyle, hair color, outfit, and body proportions must be IDENTICAL across the close-up and all three views.",
-    "Plain light-grey studio background, even neutral lighting, no props.",
-    "Photorealistic, professional concept-art character sheet layout.",
-  ].join(" ");
-}
-
 /**
  * Generate (or reuse) the project's referenced character sheets once per build,
  * before per-beat assets. Each generated sheet lands at
@@ -2026,40 +2020,19 @@ async function buildCharacters(
     }
     if (!character.prompt) continue;
 
-    const prompt = characterSheetPrompt(character.name, character.prompt);
-    const rel = `assets/character-${character.name}.png`;
-    const abs = join(ctx.projectDir, rel);
-    const metadataOptions = { quality: ctx.imageQuality, size };
-    const cache = characterCacheDescriptor({
+    const { prompt, path: rel, cache, options: metadataOptions, state } = characterSheet({
+      projectDir: ctx.projectDir,
       name: character.name,
-      cue: prompt,
+      description: character.prompt,
       provider: ctx.imageProvider,
       quality: ctx.imageQuality,
       size,
       model: ctx.imageModel,
+      force: ctx.force,
     });
-
-    if (existsSync(abs) && !forces(ctx.force, "character")) {
-      const metadata = readAssetMetadata(ctx.projectDir, "character", character.name);
-      if (
-        !metadata ||
-        isFreshCanonicalAsset({
-          projectDir: ctx.projectDir,
-          kind: "character",
-          beatId: character.name,
-          cue: prompt,
-          provider: ctx.imageProvider,
-          options: metadataOptions,
-          cacheKey: cache.key,
-        })
-      ) {
-        paths.set(character.name, rel);
-        ctx.onProgress({ type: "character-cached", name: character.name, path: rel });
-        continue;
-      }
-    }
+    const abs = join(ctx.projectDir, rel);
     const cacheAbs = join(ctx.projectDir, cache.path);
-    if (existsSync(cacheAbs) && !forces(ctx.force, "character")) {
+    if (state === "cached") {
       await mkdir(dirname(abs), { recursive: true });
       await copyFile(cacheAbs, abs);
       await writeAssetMetadata({
@@ -2073,6 +2046,8 @@ async function buildCharacters(
         canonicalPath: rel,
         cachePath: cache.path,
       });
+    }
+    if (state !== "generate") {
       paths.set(character.name, rel);
       ctx.onProgress({ type: "character-cached", name: character.name, path: rel });
       continue;
@@ -2307,6 +2282,7 @@ async function buildImage(opts: {
     return { success: false, error: error instanceof Error ? error.message : String(error) };
   }
   const sheets = opts.sheets?.slice(0, opts.sheets ? generator.maxEditImages(ctx.imageModel) : 0) ?? [];
+  const asked = { provider: ctx.imageProvider, model: ctx.imageModel, size: ctx.imageSize, quality: ctx.imageQuality, inputImages: sheets.length };
   const generate = () => withTake(
     opts.take,
     {
@@ -2341,12 +2317,12 @@ async function buildImage(opts: {
       model: done.success ? done.model : undefined,
       outputs: done.success ? [output] : [],
       fallbackCost: () => {
-        const cost = estimateImageCostUsd(ctx.imageProvider, (done.success ? done.model : undefined) ?? ctx.imageModel, 1, undefined, ctx.imageSize);
+        const cost = estimateImageCostUsd({ ...asked, model: (done.success ? done.model : undefined) ?? ctx.imageModel });
         return { usd: cost.costUsd, basis: cost.basis };
       },
     }),
   );
-  const estimateUsd = estimateImageCostUsd(ctx.imageProvider, ctx.imageModel, 1, undefined, ctx.imageSize).costUsd;
+  const estimateUsd = estimateImageCostUsd(asked).costUsd;
   const result = ctx.budget
     ? await ctx.budget.spend({ ...opts.paid, estimateUsd }, generate, failedUnbilled)
     : await generate();
@@ -2624,9 +2600,9 @@ async function dispatchVideo(
   // A job this beat already submitted for the same clip may still be running:
   // a build whose wait ran out, or one that stopped. Poll it instead of paying
   // for the clip again. Only a job that ended without a clip is submitted anew.
-  const earlier = forces(ctx.force, "video") ? undefined : await runningVideoJob(ctx.projectDir, beat.id, cache.key);
+  const earlier = forces(ctx.force, "video") ? undefined : await runningAssetJob("generate-video", ctx.projectDir, beat.id, cache.key);
   if (earlier) {
-    const { job: polled } = await refreshJobRecord(earlier);
+    const { job: polled, warnings } = await refreshJobRecord(earlier);
     const where = { path: rel, provider: polled.provider, cachePath: cache.path, cacheKey: cache.key, metadataPath };
     if (polled.status === "completed" && existsSync(abs)) {
       ctx.onProgress({ type: "video-generated", beatId: beat.id, path: rel, provider: polled.provider });
@@ -2639,7 +2615,7 @@ async function dispatchVideo(
     }
     if (polled.status === "running" || polled.status === "queued") {
       ctx.onProgress({ type: "video-pending", beatId: beat.id, jobId: polled.id, provider: polled.provider });
-      return { status: "pending", ...where, job: polled };
+      return { status: "pending", ...where, job: polled, ...(warnings.length > 0 ? { uncollected: uncollectedJob(polled, warnings[0], "video") } : {}) };
     }
   }
 
@@ -2830,6 +2806,7 @@ async function dispatchVideo(
     status: "pending",
     path: rel,
     job: pendingJob,
+    ...(result.uncollected ? { uncollected: uncollectedJob(pendingJob, result.uncollected, "video") } : {}),
     provider: pendingJob.provider,
     cachePath: cache.path,
     cacheKey: cache.key,
@@ -2837,18 +2814,27 @@ async function dispatchVideo(
   };
 }
 
-/** This beat's latest video job for the same clip (cache key) that has not finished. */
-async function runningVideoJob(
+/** This beat's latest job for the same asset (cache key) that has not finished. */
+async function runningAssetJob(
+  jobType: "generate-video" | "generate-music",
   projectDir: string,
   beatId: string,
   cacheKey: string
 ): Promise<JobRecord | undefined> {
   return (await listJobRecords(projectDir)).find(
     (job) =>
-      job.jobType === "generate-video" &&
+      job.jobType === jobType &&
       job.beatId === beatId &&
       job.cacheKey === cacheKey &&
       (job.status === "running" || job.status === "queued")
+  );
+}
+
+/** The build warning for a paid job whose file could not be fetched: rebuilding tries again, `--force` pays again. */
+function uncollectedJob(job: JobRecord, reason: string, kind: BuildAssetKind): string {
+  return (
+    `Beat "${job.beatId}" ${kind}: ${reason.replace(/\.$/, "")}. ${job.provider} has job ${job.providerTaskId}; ` +
+    `the next build collects it without a new charge. If it cannot be collected any more, \`--force ${kind}\` generates it again (paid).`
   );
 }
 
@@ -2926,6 +2912,20 @@ async function dispatchMusic(beat: Beat, ctx: BeatDispatchContext): Promise<Prim
   }
 
   loadEnv(ctx.projectDir);
+  // As for a clip: a job already submitted for this music is collected, not paid for again.
+  const earlier = forces(ctx.force, "music") ? undefined : await runningAssetJob("generate-music", ctx.projectDir, beat.id, cache.key);
+  if (earlier) {
+    const { job: polled, warnings } = await refreshJobRecord(earlier);
+    const where = { path: rel, provider: polled.provider, cachePath: cache.path, cacheKey: cache.key, metadataPath };
+    if (polled.status === "completed" && existsSync(abs)) {
+      ctx.onProgress({ type: "music-generated", beatId: beat.id, path: rel, provider: polled.provider });
+      return { status: "generated", ...where, durationSec: await safeAudioDuration(abs), freshness: "fresh" };
+    }
+    if (polled.status === "running" || polled.status === "queued") {
+      ctx.onProgress({ type: "music-pending", beatId: beat.id, jobId: polled.id, provider: polled.provider });
+      return { status: "pending", ...where, job: polled, ...(warnings.length > 0 ? { uncollected: uncollectedJob(polled, warnings[0], "music") } : {}) };
+    }
+  }
   const paid = { beatId: beat.id, asset: "music" };
   const result = await ctx.budget.spend(
     { ...paid, estimateUsd: ctx.estimateUsd(beat.id, "music") },
@@ -3067,7 +3067,8 @@ function skippedSceneRepairSummary(): BuildSceneRepairSummary {
 
 function summarizeAssetFailure(
   outcomes: BeatBuildOutcome[],
-  projectDir: string
+  projectDir: string,
+  unconfirmed: readonly BudgetedCall[]
 ): { code: string; message: string; suggestion: string; retryWith: string[] } {
   const failure = firstAssetFailure(outcomes);
   const error = failure?.error ?? "Asset generation failed.";
@@ -3097,12 +3098,22 @@ function summarizeAssetFailure(
       ],
     };
   }
+  // A rebuild makes only what is missing, so the retry never needs --force:
+  // that would pay again for the assets that did succeed.
+  const message = `Asset generation failed${beatClause}: ${error}`;
+  if (unconfirmed.length > 0) {
+    return {
+      code,
+      message,
+      suggestion: `Check the provider's dashboard before building again: a second run can be billed twice. When nothing was made there, run vibe build ${projectDir}${retryBeat} --stage assets.`,
+      retryWith: [],
+    };
+  }
   return {
     code,
-    message: `Asset generation failed${beatClause}: ${error}`,
-    suggestion:
-      "Retry the assets stage; use --force if cached partial outputs should be regenerated.",
-    retryWith: [`vibe build ${projectDir}${retryBeat} --stage assets --force --json`],
+    message,
+    suggestion: "Retry the assets stage: it makes only what is missing.",
+    retryWith: [`vibe build ${projectDir}${retryBeat} --stage assets --json`],
   };
 }
 

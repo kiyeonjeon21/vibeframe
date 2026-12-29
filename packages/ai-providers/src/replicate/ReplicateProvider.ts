@@ -4,7 +4,7 @@ import type {
   ProviderConfig,
   VideoResult,
 } from "../interface/types.js";
-import { isProviderError, type ProviderErrorKind } from "../shared/errors.js";
+import { isProviderError, ProviderError, type ProviderErrorKind } from "../shared/errors.js";
 import { providerRequest, type ProviderRequestOptions } from "../shared/http.js";
 import { recordUsage } from "../usage/meter.js";
 
@@ -288,40 +288,7 @@ export class ReplicateProvider implements AIProvider {
     }
 
     try {
-      const response = await this.request(`${this.baseUrl}/predictions/${id}`, {
-        headers: {
-          Authorization: `Bearer ${this.apiToken}`,
-        },
-      });
-
-      const prediction = (await response.json()) as ReplicatePrediction;
-
-      const statusMap: Record<string, VideoResult["status"]> = {
-        starting: "pending",
-        processing: "processing",
-        succeeded: "completed",
-        failed: "failed",
-        canceled: "cancelled",
-      };
-
-      const result: VideoResult = {
-        id: prediction.id,
-        status: statusMap[prediction.status] || "pending",
-      };
-
-      if (prediction.status === "succeeded" && prediction.output) {
-        // Output can be string or array
-        const outputUrl = Array.isArray(prediction.output)
-          ? prediction.output[0]
-          : prediction.output;
-        result.videoUrl = outputUrl;
-      }
-
-      if (prediction.status === "failed") {
-        result.error = prediction.error || "Processing failed";
-      }
-
-      return result;
+      return await this.readPrediction(id);
     } catch (error) {
       return {
         id,
@@ -329,6 +296,44 @@ export class ReplicateProvider implements AIProvider {
         error: error instanceof Error ? error.message : "Unknown error",
       };
     }
+  }
+
+  /** The prediction as Replicate reports it; throws when it could not be asked. */
+  private async readPrediction(id: string): Promise<VideoResult> {
+    const response = await this.request(`${this.baseUrl}/predictions/${id}`, {
+      headers: {
+        Authorization: `Bearer ${this.apiToken}`,
+      },
+    });
+
+    const prediction = (await response.json()) as ReplicatePrediction;
+
+    const statusMap: Record<string, VideoResult["status"]> = {
+      starting: "pending",
+      processing: "processing",
+      succeeded: "completed",
+      failed: "failed",
+      canceled: "cancelled",
+    };
+
+    const result: VideoResult = {
+      id: prediction.id,
+      status: statusMap[prediction.status] || "pending",
+    };
+
+    if (prediction.status === "succeeded" && prediction.output) {
+      // Output can be string or array
+      const outputUrl = Array.isArray(prediction.output)
+        ? prediction.output[0]
+        : prediction.output;
+      result.videoUrl = outputUrl;
+    }
+
+    if (prediction.status === "failed") {
+      result.error = prediction.error || "Processing failed";
+    }
+
+    return result;
   }
 
   /**
@@ -460,55 +465,34 @@ export class ReplicateProvider implements AIProvider {
   }
 
   /**
-   * Get music generation status
+   * Get music generation status: no URL and no error while it is running.
+   * Throws when Replicate could not be asked, which says nothing about the job.
    */
   async getMusicStatus(taskId: string): Promise<MusicGenerationResult> {
-    const result = await this.getPredictionStatus(taskId);
-
-    if (result.status === "failed") {
-      return {
-        success: false,
-        error: result.error || "Music generation failed",
-        taskId,
-      };
-    }
-
-    if (result.status === "completed" && result.videoUrl) {
-      return {
-        success: true,
-        audioUrl: result.videoUrl, // Replicate uses videoUrl for all outputs
-        taskId,
-      };
-    }
-
-    return {
-      success: true,
-      taskId,
-    };
+    const { status, videoUrl, error } = await this.readPrediction(taskId);
+    // Replicate uses videoUrl for all outputs
+    if (status === "completed" && videoUrl) return { success: true, audioUrl: videoUrl, taskId };
+    if (status === "completed") return { success: false, error: "Replicate finished without an audio file", taskId };
+    if (status === "failed") return { success: false, error: error || "Music generation failed", taskId };
+    if (status === "cancelled") return { success: false, error: "Music generation was cancelled", taskId };
+    return { success: true, taskId };
   }
 
   /**
-   * Wait for music generation to complete
+   * Wait for music generation to end. Throws when Replicate could not be
+   * asked, or (kind `timeout`) when the job is still running after `maxWaitMs`.
    */
   async waitForMusic(
     taskId: string,
     maxWaitMs: number = 300000
   ): Promise<MusicGenerationResult> {
-    const result = await this.waitForCompletion(taskId, undefined, maxWaitMs);
-
-    if (result.status === "completed" && result.videoUrl) {
-      return {
-        success: true,
-        audioUrl: result.videoUrl,
-        taskId,
-      };
+    const deadline = Date.now() + maxWaitMs;
+    while (Date.now() < deadline) {
+      const result = await this.getMusicStatus(taskId);
+      if (!result.success || result.audioUrl) return result;
+      await this.sleep(this.pollingInterval);
     }
-
-    return {
-      success: false,
-      error: result.error || "Music generation failed or timed out",
-      taskId,
-    };
+    throw new ProviderError({ kind: "timeout", provider: "replicate", message: `Music prediction ${taskId} is still running.` });
   }
 
   /**

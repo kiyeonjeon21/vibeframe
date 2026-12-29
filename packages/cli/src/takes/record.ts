@@ -6,7 +6,9 @@
  * the CLI, MCP tools, YAML pipeline, and project builds all leave the same
  * record. A take is written only when the provider was reached: a refused
  * input or a missing key leaves nothing, a provider failure that billed or
- * a submitted job does.
+ * a submitted job does. So does a request whose answer was lost
+ * (`unconfirmed`): it may have been billed, so it is recorded as failed at
+ * its upper bound.
  */
 
 import { randomBytes } from "node:crypto";
@@ -128,6 +130,14 @@ export async function withTake<T extends object>(
   const createdAt = new Date();
   const { result, usage } = await meterUsage(fn);
   const done = outcome(result);
+  const { error, errorKind } = result as { error?: string; errorKind?: string };
+  if (errorKind === "unconfirmed" && !done.reached) {
+    const { usd } = done.fallbackCost();
+    done.reached = true;
+    done.status = "failed";
+    done.error = { message: error ?? "The provider did not confirm the request.", kind: errorKind };
+    done.fallbackCost = () => ({ usd, basis: "upper-bound" });
+  }
   if (!done.reached && usage.length === 0) return result;
 
   const ctx: TakeContext = context ?? { via: "cli", command: "" };

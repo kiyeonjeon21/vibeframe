@@ -273,8 +273,8 @@ Cost tier: `very-high`
 - `videoConcurrency` _(number)_ - Clips to run at once (default build.video.concurrency, else 4)
 - `videoWait` _(string)_ - Minutes to wait for each clip before reporting it pending (default 15; 0 submits and returns)
 - `musicProvider` _(string)_ - Music provider: elevenlabs|replicate
-- `quality` _(string)_ _(default: `"hd"`)_ - Image quality: standard|hd
-- `imageSize` _(string)_ _(default: `"1536x1024"`)_ - Image size: 1024x1024|1536x1024|1024x1536
+- `quality` _(string)_ - Image quality: standard|hd (default: the project's build.imageQuality, else hd)
+- `imageSize` _(string)_ - Image size: 1024x1024|1536x1024|1024x1536 (default: the project's build.imageSize, else by aspect)
 - `force` _(boolean)_ - Remake assets that already exist: alone for all of them, or a list such as video or keyframe,video
 - `dryRun` _(boolean)_ - Preview parameters without dispatching
 

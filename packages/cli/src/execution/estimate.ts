@@ -56,7 +56,7 @@ export async function estimateFor(
 
   switch (descriptor.operation) {
     case "image.generate":
-      return fromCatalog(catalogImageCostUsd(provider, model, 1, params.resolution as string | undefined, params.size as string | undefined), source);
+      return fromCatalog(catalogImageCostUsd({ provider, model, resolution: params.resolution as string | undefined, size: params.size as string | undefined, quality: params.quality as string | undefined }), source);
     case "video.generate":
       return fromCatalog(await expectedVideoCostUsd(provider, videoRequestFor(model, params)), source);
     case "model.generate":

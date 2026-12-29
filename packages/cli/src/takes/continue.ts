@@ -19,6 +19,7 @@ import { createVideoGenerator, type VideoContinuation, type VideoJob } from "@vi
 import { executeVideoContinue } from "../commands/ai-video.js";
 import { expectedVideoCostUsd } from "../commands/_shared/video-jobs.js";
 import { defaultOutputPath } from "../commands/_shared/default-output.js";
+import { createAndWriteJobRecord } from "../commands/_shared/status-jobs.js";
 import {
   ExitCode,
   costCapError,
@@ -80,6 +81,11 @@ export interface TakeContinueResult {
   status?: string;
   taskId?: string;
   job?: VideoJob;
+  /** The record of a job not collected yet, for `vibe status job`. */
+  jobId?: string;
+  statusCommand?: string;
+  /** Why a submitted job could not be collected now, when it is not only still running. */
+  uncollected?: string;
   outputPath?: string;
   duration?: number;
   /** The provider reported the continuation's charge, which was metered. */
@@ -213,13 +219,31 @@ export async function executeTakeContinue(options: TakeContinueOptions): Promise
     const failure = providerFailure(`${result.error ?? `Video ${verb} failed`}${task}`, result.errorKind);
     return executorFailure({ ...failure, data: { ...(failure.data ?? {}), ...(result.takeId ? { takeId: result.takeId } : {}), parentTakeId: take.id } });
   }
+  // A job left running gets a record, so `vibe status job` can poll and download it later.
+  const record =
+    result.status !== "completed" && result.taskId
+      ? await createAndWriteJobRecord({
+          jobType: "generate-video",
+          provider: source.provider,
+          providerTaskId: result.taskId,
+          providerJob: result.job,
+          status: "running",
+          workingDirectory: options.cwd,
+          command: options.command,
+          prompt,
+          outputPath: output,
+          takeId: result.takeId,
+        })
+      : undefined;
   return {
     ...plan,
+    ...(record ? { jobId: record.id, statusCommand: record.retryWith[0] } : {}),
     ...(result.takeId ? { takeId: result.takeId } : {}),
     ...(result.takeError ? { takeError: result.takeError } : {}),
     status: result.status,
     taskId: result.taskId,
     job: result.job,
+    ...(result.uncollected ? { uncollected: result.uncollected } : {}),
     outputPath: result.outputPath,
     duration: result.duration,
     metered: result.metered,

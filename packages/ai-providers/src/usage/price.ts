@@ -31,6 +31,11 @@ function ratesOn(price: ModelPrice, now: Date): { usd: number; outputUsd?: numbe
   return { usd: price.usd, outputUsd: price.outputUsd };
 }
 
+/** The list price per unit in effect on `now`. */
+export function listPriceUsd(price: ModelPrice, now: Date = new Date()): number {
+  return ratesOn(price, now).usd;
+}
+
 /**
  * The per-unit rate for a record that names its output size: that size's
  * `bySize` price, or undefined when the catalog lists sizes but not this one

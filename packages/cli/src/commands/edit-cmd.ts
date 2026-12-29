@@ -529,7 +529,7 @@ editCommand
     }
 
     // Image providers are not metered: one edited image at list price.
-    const cost = estimateImageCostUsd(provider, options.model, 1, options.size);
+    const cost = estimateImageCostUsd({ provider, model: options.model, resolution: options.size, inputImages: imagePaths.length });
     if (options.dryRun) {
       outputSuccess({
         command: "edit image",

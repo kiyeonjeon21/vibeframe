@@ -399,8 +399,7 @@ exports[`CLI --describe schemas (drift detection) > vibe build --describe 1`] = 
         "type": "string",
       },
       "imageSize": {
-        "default": "1536x1024",
-        "description": "Image size: 1024x1024|1536x1024|1024x1536",
+        "description": "Image size: 1024x1024|1536x1024|1024x1536 (default: the project's build.imageSize, else by aspect)",
         "type": "string",
       },
       "maxCost": {
@@ -421,8 +420,7 @@ exports[`CLI --describe schemas (drift detection) > vibe build --describe 1`] = 
         "type": "string",
       },
       "quality": {
-        "default": "hd",
-        "description": "Image quality: standard|hd",
+        "description": "Image quality: standard|hd (default: the project's build.imageQuality, else hd)",
         "type": "string",
       },
       "resolution": {
@@ -5060,7 +5058,7 @@ exports[`envelope shape (--dry-run --json) > detect scenes (free, basic) 1`] = `
 exports[`envelope shape (--dry-run --json) > generate image (low cost, OpenAI default) 1`] = `
 {
   "command": "generate image",
-  "costUsd": 0.211,
+  "costUsd": 0.0132,
   "data": {
     "params": {
       "count": 1,
@@ -5075,7 +5073,7 @@ exports[`envelope shape (--dry-run --json) > generate image (low cost, OpenAI de
   "elapsedMs": "<elapsedMs>",
   "warnings": [
     "OPENAI_API_KEY is not set; the real run will fail until it is (vibe setup).",
-    "costUsd is an upper-bound estimate from openai list prices for 1 image(s) - not metered billing.",
+    "costUsd is an estimate from openai list prices for 1 image(s) - not metered billing.",
   ],
 }
 `;

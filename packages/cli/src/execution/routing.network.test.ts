@@ -71,7 +71,7 @@ const image = (params: Record<string, unknown>, routing?: RoutingRequest): Execu
 });
 
 /** Each image provider's catalog price for the request, as the estimate states it. */
-const catalogPrice = (provider: string) => formatUsd(fromEstimatorUsd(catalogImageCostUsd(provider, defaultModel(provider, "image").id, 1) as number));
+const catalogPrice = (provider: string) => formatUsd(fromEstimatorUsd(catalogImageCostUsd({ provider, model: defaultModel(provider, "image").id }) as number));
 
 function receiptOf(result: Awaited<ReturnType<typeof executeOperation>>): Receipt {
   if (!result.ok) throw new Error(`expected a receipt, got ${result.failure.code}: ${result.failure.error}`);

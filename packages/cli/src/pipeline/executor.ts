@@ -6,9 +6,9 @@ import { resolve } from "node:path";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { parse as yamlParse, stringify as yamlStringify } from "yaml";
-import type { PipelineManifest, PipelineAction, PipelineBudget, StepResult, PipelineResult, BudgetUsage } from "./types.js";
+import type { PipelineManifest, PipelineAction, PipelineBudget, PipelineStep, StepResult, PipelineResult, BudgetUsage } from "./types.js";
 import { resolveStepParams, findUnresolvedRefs } from "./resolver.js";
-import { meterUsageSettled, type UsageRecord } from "@vibeframe/ai-providers";
+import { meterUsageSettled, type UsageRecord, type VideoJob } from "@vibeframe/ai-providers";
 import { COST_ESTIMATES, failureFromError, providerFailure, type StructuredError } from "../commands/output.js";
 import { costOfUsage, roundUsd } from "../commands/_shared/actual-cost.js";
 import { estimateImageCostUsd } from "../commands/_shared/image-cost.js";
@@ -70,12 +70,47 @@ const FREE_WHEN: Partial<Record<PipelineAction, (step: Record<string, unknown>) 
   "edit-reframe": (step) => (step.focus ?? "center") === "center",
 };
 
+/**
+ * The most a step may cost. A `scene-build` step has no bound of its own: it
+ * costs what its project's plan says (`plannedStepCost`) and runs under the
+ * budget that is left.
+ */
 function maxCostFor(step: { action: PipelineAction } & Record<string, unknown>): number {
   if (FREE_WHEN[step.action]?.(step)) return 0;
   // `?.`: a pre-v0.46.2 checkpoint step can carry no action.
   const cmd = ACTION_METADATA[step.action]?.command;
   if (!cmd) return 0;
-  return COST_ESTIMATES[cmd]?.max ?? 0;
+  const count = step.action === "generate-image" ? Math.max(1, Number(step.count) || 1) : 1;
+  return (COST_ESTIMATES[cmd]?.max ?? 0) * count;
+}
+
+/** What a dry run says a step may cost; undefined when that is only known once earlier steps have run. */
+async function plannedStepCost(step: PipelineStep, outputDir: string): Promise<number | undefined> {
+  if (step.action !== "scene-build") return maxCostFor(step);
+  const options = sceneBuildOptions(step, outputDir);
+  if (!existsSync(options.projectDir)) return undefined;
+  const { createBuildPlan } = await import("../commands/_shared/build-plan.js");
+  return (await createBuildPlan(options)).estimatedCostUsd;
+}
+
+/** The build a `scene-build` step asks for. */
+function sceneBuildOptions(params: Record<string, unknown>, outputDir: string) {
+  return {
+    projectDir: resolve(outputDir, stringParam(params.project) ?? "."),
+    // Without a render the step only syncs what is there, and makes no assets: its plan must not price any.
+    stage: params.skipRender ? ("sync" as const) : ("all" as const),
+    mode: params.mode as "agent" | "batch" | "auto" | undefined,
+    composer: params.composer as "claude" | "openai" | "gemini" | undefined,
+    skipNarration: params.skipNarration as boolean | undefined,
+    skipBackdrop: params.skipBackdrop as boolean | undefined,
+    skipRender: params.skipRender as boolean | undefined,
+    ttsProvider: params.tts as TtsProviderName | undefined,
+    voice: params.voice as string | undefined,
+    imageProvider: params.imageProvider as "openai" | undefined,
+    imageQuality: params.quality as "standard" | "hd" | undefined,
+    imageModel: params.imageModel as string | undefined,
+    force: params.force as boolean | undefined,
+  };
 }
 
 /**
@@ -126,7 +161,12 @@ export function isPipelineAction(action: string): action is PipelineAction {
 
 // ── Action Registry ─────────────────────────────────────────────────────
 
-type ActionHandler = (params: Record<string, unknown>, outputDir: string) => Promise<StepResult>;
+interface StepContext {
+  /** What is left of `budget.costUsd`, for a step that can keep itself under a cap. */
+  budgetLeftUsd?: number;
+}
+
+type ActionHandler = (params: Record<string, unknown>, outputDir: string, ctx: StepContext) => Promise<StepResult>;
 
 const ACTION_HANDLERS: Record<string, ActionHandler> = {};
 
@@ -251,7 +291,7 @@ async function ensureActionsRegistered(): Promise<void> {
     });
     // Image providers are not metered: list price per image, as the CLI reports.
     const cost = r.success
-      ? estimateImageCostUsd(r.provider ?? provider ?? "gemini", stringParam(params.model), r.images?.length ?? 1, undefined, stringParam(params.size))
+      ? estimateImageCostUsd({ provider: r.provider ?? provider ?? "gemini", model: stringParam(params.model), count: r.images?.length, size: stringParam(params.size), quality: stringParam(params.quality) })
       : undefined;
     return {
       id: "", action: "generate-image", success: r.success, output: r.outputPath, data: { provider: r.provider, model: r.model }, error: r.error, ...stepFailure(r),
@@ -291,6 +331,9 @@ async function ensureActionsRegistered(): Promise<void> {
           seedanceModel: stringParam(params.seedanceModel),
         })
       : undefined;
+    if (r.success && r.status !== "completed" && r.taskId) {
+      return pendingStep("generate-video", { jobType: "generate-video", provider: r.provider ?? provider ?? "seedance", taskId: r.taskId, job: r.job, takeId: r.takeId, uncollected: r.uncollected }, params, output, outputDir, cost?.costUsd);
+    }
     return {
       id: "", action: "generate-video", success: r.success, output: r.outputPath || r.videoUrl, data: { taskId: r.taskId, provider: r.provider, videoUrl: r.videoUrl }, error: r.error, ...stepFailure(r),
       ...(cost ? { costUsd: cost.costUsd, costEstimated: true } : {}),
@@ -322,6 +365,9 @@ async function ensureActionsRegistered(): Promise<void> {
     const { executeMusic } = await import("../commands/generate.js");
     const output = getOutput(params, outputDir, "music.mp3");
     const r = await executeMusic({ take: { via: "pipeline", command: "generate-music" }, prompt: params.prompt as string, duration: params.duration as number | undefined, provider: params.provider as "elevenlabs" | "replicate" | undefined, instrumental: params.instrumental as boolean | undefined, output });
+    if (r.success && r.taskId && !r.outputPath) {
+      return pendingStep("generate-music", { jobType: "generate-music", provider: "replicate", taskId: r.taskId, takeId: r.takeId, uncollected: r.uncollected }, params, output, outputDir, maxCostFor({ action: "generate-music" }));
+    }
     return { id: "", action: "generate-music", success: r.success, output: r.outputPath, data: { provider: r.provider, duration: r.duration }, error: r.error, ...stepFailure(r) };
   });
 
@@ -474,7 +520,7 @@ async function ensureActionsRegistered(): Promise<void> {
       output,
     });
     const cost = r.success
-      ? estimateImageCostUsd(r.provider ?? provider ?? "gemini", stringParam(params.model), 1, stringParam(params.resolution))
+      ? estimateImageCostUsd({ provider: r.provider ?? provider ?? "gemini", model: stringParam(params.model), resolution: stringParam(params.resolution), inputImages: Array.isArray(params.input) ? params.input.length : 1 })
       : undefined;
     return {
       id: "", action: "edit-image", success: r.success, output: r.outputPath, data: { provider: r.provider, model: r.model }, error: r.error, ...stepFailure(r),
@@ -608,34 +654,33 @@ async function ensureActionsRegistered(): Promise<void> {
   // v0.62: STORYBOARD → MP4 in one action. Reads frontmatter + per-beat
   // cues, dispatches TTS + image-gen per beat, runs compose-scenes-with-
   // skills, then renders. Idempotent — existing assets are reused.
-  registerAction("scene-build", async (params, outputDir) => {
+  registerAction("scene-build", async (params, outputDir, { budgetLeftUsd }) => {
     const { executeSceneBuild } = await import("../commands/_shared/scene-build.js");
-    const projectRel = (params.project as string | undefined) ?? ".";
+    const { readProjectConfig } = await import("../commands/_shared/project-config.js");
+    const options = sceneBuildOptions(params, outputDir);
+    // The build stops itself before a call would cross its cap: the project's own, or what the pipeline has left.
+    const ownCap = budgetLeftUsd === undefined ? undefined : (await readProjectConfig(options.projectDir)).config.build.maxCostUsd;
     const r = await executeSceneBuild({
-      projectDir: resolve(outputDir, projectRel),
-      mode: params.mode as "agent" | "batch" | "auto" | undefined,
-      composer: params.composer as "claude" | "openai" | "gemini" | undefined,
-      skipNarration: params.skipNarration as boolean | undefined,
-      skipBackdrop: params.skipBackdrop as boolean | undefined,
-      skipRender: params.skipRender as boolean | undefined,
-      ttsProvider: params.tts as TtsProviderName | undefined,
-      voice: params.voice as string | undefined,
-      imageProvider: params.imageProvider as "openai" | undefined,
-      imageQuality: params.quality as "standard" | "hd" | undefined,
-      imageModel: params.imageModel as string | undefined,
-      force: params.force as boolean | undefined,
+      ...options,
+      ...(budgetLeftUsd !== undefined ? { maxCostUsd: Math.min(budgetLeftUsd, ownCap ?? Infinity) } : {}),
     });
+    const jobs = r.jobs?.map((job) => job.id) ?? [];
+    // Clips still being made leave nothing to use downstream: the step is run again, and its build collects them.
+    const pending = r.phase === "pending-jobs";
+    const overBudget = r.code === "COST_CAP_EXCEEDED" && budgetLeftUsd !== undefined;
     return {
       id: "",
       action: "scene-build",
-      success: r.success,
+      success: r.success && !pending,
       output: r.outputPath,
-      data: { beats: r.beats, totalLatencyMs: r.totalLatencyMs } as Record<string, unknown>,
+      data: { beats: r.beats, totalLatencyMs: r.totalLatencyMs, ...(jobs.length > 0 ? { jobs } : {}), ...(r.warnings?.length ? { warnings: r.warnings } : {}) } as Record<string, unknown>,
       // The build reports its own list-price cost for images, video, and narration.
       costUsd: r.costUsd ?? 0,
       costEstimated: (r.costUsd ?? 0) > 0,
       error: r.error,
       ...stepFailure(r),
+      ...(pending ? { error: `${jobs.length} paid job(s) are still running: run the pipeline again with --resume to collect them.`, errorCode: "JOB_PENDING" } : {}),
+      ...(overBudget ? { error: `${r.error} The pipeline has $${budgetLeftUsd.toFixed(2)} left of budget.costUsd.` } : {}),
     };
   });
 
@@ -671,7 +716,77 @@ async function ensureActionsRegistered(): Promise<void> {
   });
 }
 
+/**
+ * A step whose paid job the provider is still working on, or whose file could
+ * not be fetched: failed for this run, with the job recorded so `--resume`
+ * collects it instead of paying for it again.
+ */
+async function pendingStep(
+  action: PipelineAction,
+  submitted: { jobType: "generate-video" | "generate-music"; provider: string; taskId: string; job?: VideoJob; takeId?: string; uncollected?: string },
+  params: Record<string, unknown>,
+  output: string,
+  outputDir: string,
+  costUsd: number | undefined,
+): Promise<StepResult> {
+  const { createAndWriteJobRecord } = await import("../commands/_shared/status-jobs.js");
+  const job = await createAndWriteJobRecord({
+    jobType: submitted.jobType,
+    provider: submitted.provider,
+    providerTaskId: submitted.taskId,
+    providerJob: submitted.job,
+    status: "running",
+    projectDir: outputDir,
+    workingDirectory: process.cwd(),
+    command: `run ${action}`,
+    prompt: stringParam(params.prompt),
+    outputPath: resolve(output),
+    takeId: submitted.takeId,
+  });
+  return {
+    id: "", action, success: false, pendingJobId: job.id,
+    data: { taskId: submitted.taskId, provider: submitted.provider, jobId: job.id, statusCommand: `vibe status job ${job.id} --project ${outputDir} --json` },
+    error: `${submitted.uncollected ?? `${submitted.provider} is still working on it.`} The job is paid for: run the pipeline again with --resume to collect it.`,
+    errorCode: "JOB_PENDING",
+    ...(costUsd !== undefined ? { costUsd, costEstimated: true } : {}),
+  };
+}
+
+/** Collect the job an earlier run left pending; undefined when it ended without a file, so the step has to run. */
+async function collectPendingStep(step: PipelineStep, pending: PendingStep, outputDir: string): Promise<StepResult | undefined> {
+  const { readJobRecord, refreshJobRecord } = await import("../commands/_shared/status-jobs.js");
+  const record = await readJobRecord(pending.jobId, outputDir);
+  if (!record) return undefined;
+  const { job, warnings } = await refreshJobRecord(record, { wait: true });
+  const data = { taskId: job.providerTaskId, provider: job.provider, jobId: job.id };
+  if (job.status === "completed" && job.outputPath && existsSync(job.outputPath)) {
+    return { id: step.id, action: step.action, success: true, output: job.outputPath, data };
+  }
+  if (job.status === "failed" || job.status === "cancelled") return undefined;
+  return {
+    id: step.id, action: step.action, success: false, pendingJobId: job.id, data,
+    error: `${warnings[0] ?? `${job.provider} is still working on it.`} The job is paid for: run the pipeline again with --resume to collect it, or without --resume to make it again.`,
+    errorCode: "JOB_PENDING",
+  };
+}
+
 // ── Pipeline Loader ─────────────────────────────────────────────────────
+
+const BUDGET_KEYS = ["costUsd", "tokens", "maxToolErrors"] as const satisfies ReadonlyArray<keyof PipelineBudget>;
+
+/** A misspelled ceiling would be no ceiling at all, so it stops the pipeline before any step runs. */
+function validateBudget(budget: unknown): void {
+  if (budget === undefined || budget === null) return;
+  if (typeof budget !== "object" || Array.isArray(budget)) throw new Error("Pipeline 'budget' must be a mapping");
+  for (const [key, value] of Object.entries(budget)) {
+    if (!(BUDGET_KEYS as readonly string[]).includes(key)) {
+      throw new Error(`Pipeline budget has unknown key '${key}'. Known keys: ${BUDGET_KEYS.join(", ")}`);
+    }
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      throw new Error(`Pipeline budget.${key} must be a number of 0 or more, not ${JSON.stringify(value)}`);
+    }
+  }
+}
 
 export async function loadPipeline(filePath: string): Promise<PipelineManifest> {
   const absPath = resolve(process.cwd(), filePath);
@@ -685,6 +800,7 @@ export async function loadPipeline(filePath: string): Promise<PipelineManifest> 
   // Validate
   if (!manifest.name) throw new Error("Pipeline missing 'name' field");
   if (!manifest.steps || !Array.isArray(manifest.steps)) throw new Error("Pipeline missing 'steps' array");
+  validateBudget(manifest.budget);
 
   const ids = new Set<string>();
   for (const step of manifest.steps) {
@@ -720,7 +836,18 @@ export interface ExecutePipelineOptions {
 
 const CHECKPOINT_FILE = ".pipeline-state.yaml";
 
+/** A step whose paid job has not been collected yet. */
+interface PendingStep {
+  id: string;
+  jobId: string;
+  /** What the job was counted at when it was submitted. */
+  costUsd: number;
+}
+
 interface CheckpointState {
+  /** Spent by steps that failed, in this run and the ones it resumed. */
+  failedCostUsd?: number;
+  pendingSteps?: PendingStep[];
   completedSteps: Array<{
     id: string;
     action?: PipelineAction;
@@ -755,6 +882,8 @@ export async function executePipeline(
 
   const completedSteps = new Map<string, StepResult>();
   const results: StepResult[] = [];
+  const pendingSteps = new Map<string, PendingStep>();
+  let failedCostUsd = 0;
   const startTime = Date.now();
 
   // Load checkpoint if resuming
@@ -773,6 +902,8 @@ export async function executePipeline(
           ...(typeof cs.costUsd === "number" ? { costUsd: cs.costUsd } : {}),
         });
       }
+      for (const pending of checkpoint.pendingSteps ?? []) pendingSteps.set(pending.id, pending);
+      failedCostUsd = checkpoint.failedCostUsd ?? 0;
     }
   }
 
@@ -789,14 +920,15 @@ export async function executePipeline(
 
     for (const step of manifest.steps) {
       const unresolvedRefs = findUnresolvedRefs(step as unknown as Record<string, unknown>, availableIds);
-      const max = maxCostFor(step);
+      const planned = await plannedStepCost(step, outputDir);
+      const max = planned ?? 0;
       totalMaxCost += max;
 
       plan.push({
         id: step.id,
         action: step.action,
         max,
-        estimatedCost: max > 0 ? `≤$${max.toFixed(2)}` : undefined,
+        estimatedCost: planned === undefined ? "unknown until its project exists" : max > 0 ? `≤$${max.toFixed(2)}` : undefined,
         unresolvedRefs: unresolvedRefs.length > 0 ? unresolvedRefs : undefined,
       });
 
@@ -834,10 +966,39 @@ export async function executePipeline(
 
   // Budget tracking — seed from already-completed steps so resume enforces
   // pipeline-wide budget (not just this-run budget).
-  const budgetUsage: BudgetUsage = { estimatedCostUsd: 0, tokensUsed: 0, toolErrors: 0 };
+  const budgetUsage: BudgetUsage = { estimatedCostUsd: failedCostUsd, tokensUsed: 0, toolErrors: 0 };
+  for (const pending of pendingSteps.values()) budgetUsage.estimatedCostUsd += pending.costUsd;
   for (const cs of completedSteps.values()) {
     budgetUsage.estimatedCostUsd += cs.costUsd ?? maxCostFor(manifest.steps.find((s) => s.id === cs.id) ?? { action: cs.action });
   }
+
+  /** The result of a run that ends before its last step. */
+  const stopped = (error: string | undefined, budget: BudgetUsage | undefined): PipelineResult => ({
+    success: false,
+    name: manifest.name,
+    steps: results,
+    completedSteps: completedSteps.size,
+    totalSteps: manifest.steps.length,
+    totalDuration: Date.now() - startTime,
+    outputDir,
+    error,
+    budget,
+  });
+  // Written after every step: a failed one may have been billed, or left a job to collect.
+  const saveCheckpoint = async () => {
+    const checkpoint: CheckpointState = {
+      completedSteps: Array.from(completedSteps.values()).map(s => ({
+        id: s.id,
+        action: s.action,
+        output: s.output,
+        data: s.data,
+        ...(typeof s.costUsd === "number" ? { costUsd: s.costUsd } : {}),
+      })),
+      ...(failedCostUsd > 0 ? { failedCostUsd } : {}),
+      ...(pendingSteps.size > 0 ? { pendingSteps: Array.from(pendingSteps.values()) } : {}),
+    };
+    await writeFile(resolve(outputDir, CHECKPOINT_FILE), yamlStringify(checkpoint, { indent: 2 }), "utf-8");
+  };
 
   // Execute steps
   for (const step of manifest.steps) {
@@ -847,110 +1008,91 @@ export async function executePipeline(
       continue;
     }
 
-    // Budget pre-check: cost ceiling
-    if (effectiveBudget?.costUsd !== undefined) {
-      const projected = budgetUsage.estimatedCostUsd + maxCostFor(step);
-      if (projected > effectiveBudget.costUsd) {
-        budgetUsage.abortedBy = "costUsd";
-        return {
+    const stepStart = Date.now();
+    let result: StepResult | undefined;
+    let usage: readonly UsageRecord[] = [];
+
+    // A job an earlier run paid for is collected first, whatever is left of the budget.
+    const pending = pendingSteps.get(step.id);
+    if (pending) {
+      const metered = await meterUsageSettled(() => collectPendingStep(step, pending, outputDir));
+      if ("error" in metered) throw metered.error;
+      ({ usage } = metered);
+      result = metered.result;
+      // Counted at submission; what the provider now reports replaces that.
+      budgetUsage.estimatedCostUsd = roundUsd(budgetUsage.estimatedCostUsd - pending.costUsd);
+      pendingSteps.delete(step.id);
+      if (result && usage.length === 0) Object.assign(result, { costUsd: pending.costUsd, costEstimated: true });
+    }
+
+    if (!result) {
+      // Budget pre-check: tokens, then the cost ceiling
+      if (effectiveBudget?.tokens !== undefined && budgetUsage.tokensUsed >= effectiveBudget.tokens) {
+        budgetUsage.abortedBy = "tokens";
+        return stopped(
+          `Budget exceeded: ${budgetUsage.tokensUsed} tokens used, budget.tokens ${effectiveBudget.tokens} (stopped before step '${step.id}')`,
+          budgetUsage,
+        );
+      }
+      if (effectiveBudget?.costUsd !== undefined) {
+        const projected = budgetUsage.estimatedCostUsd + maxCostFor(step);
+        if (projected > effectiveBudget.costUsd) {
+          budgetUsage.abortedBy = "costUsd";
+          return stopped(
+            `Budget exceeded: projected $${projected.toFixed(2)} > budget.costUsd $${effectiveBudget.costUsd.toFixed(2)} (stopped before step '${step.id}')`,
+            budgetUsage,
+          );
+        }
+      }
+
+      const handler = ACTION_HANDLERS[step.action];
+      const resolvedParams = resolveStepParams(step as unknown as Record<string, unknown>, completedSteps);
+      const context: StepContext =
+        effectiveBudget?.costUsd !== undefined ? { budgetLeftUsd: roundUsd(effectiveBudget.costUsd - budgetUsage.estimatedCostUsd) } : {};
+
+      // Meter the step so its actual provider spend counts, even when it fails.
+      const metered = await meterUsageSettled(() => handler(resolvedParams, outputDir, context));
+      ({ usage } = metered);
+      if (!("error" in metered)) {
+        result = metered.result;
+        result.id = step.id;
+      } else {
+        // A missing key (ApiKeyError) or a provider error thrown by the executor.
+        const failure = failureFromError(metered.error);
+        result = {
+          id: step.id,
+          action: step.action,
           success: false,
-          name: manifest.name,
-          steps: results,
-          completedSteps: completedSteps.size,
-          totalSteps: manifest.steps.length,
-          totalDuration: Date.now() - startTime,
-          outputDir,
-          error: `Budget exceeded: projected $${projected.toFixed(2)} > budget.costUsd $${effectiveBudget.costUsd.toFixed(2)} (stopped before step '${step.id}')`,
-          budget: budgetUsage,
+          error: failure.error,
+          errorCode: failure.code,
+          ...(failure.errorKind ? { errorKind: failure.errorKind } : {}),
         };
       }
     }
+    result.duration = Date.now() - stepStart;
 
-    const handler = ACTION_HANDLERS[step.action];
-
-    // Resolve variable references
-    const resolvedParams = resolveStepParams(step as unknown as Record<string, unknown>, completedSteps);
-
-    // Execute step
-    const stepStart = Date.now();
-    let result: StepResult;
-
-    // Meter the step so its actual provider spend counts, even when it fails.
-    const metered = await meterUsageSettled(() => handler(resolvedParams, outputDir));
-    if (!("error" in metered)) {
-      result = metered.result;
-      result.id = step.id;
-      result.duration = Date.now() - stepStart;
-    } else {
-      // A missing key (ApiKeyError) or a provider error thrown by the executor.
-      const failure = failureFromError(metered.error);
-      result = {
-        id: step.id,
-        action: step.action,
-        success: false,
-        error: failure.error,
-        errorCode: failure.code,
-        ...(failure.errorKind ? { errorKind: failure.errorKind } : {}),
-        duration: Date.now() - stepStart,
-      };
-    }
-
-    const cost = stepCost(step, result, metered.usage);
+    const cost = stepCost(step, result, usage);
     result.costUsd = cost.costUsd;
     if (cost.estimated) result.costEstimated = true;
     budgetUsage.estimatedCostUsd = roundUsd(budgetUsage.estimatedCostUsd + cost.costUsd);
+    for (const { amount } of usage) if (amount.unit === "tokens") budgetUsage.tokensUsed += amount.input + amount.output;
     results.push(result);
 
-    if (result.success) {
-      completedSteps.set(step.id, result);
+    if (result.success) completedSteps.set(step.id, result);
+    else if (result.pendingJobId) pendingSteps.set(step.id, { id: step.id, jobId: result.pendingJobId, costUsd: cost.costUsd });
+    else failedCostUsd = roundUsd(failedCostUsd + cost.costUsd);
+    await saveCheckpoint();
 
-      // Save checkpoint
-      const checkpoint: CheckpointState = {
-        completedSteps: Array.from(completedSteps.values()).map(s => ({
-          id: s.id,
-          action: s.action,
-          output: s.output,
-          data: s.data,
-          ...(typeof s.costUsd === "number" ? { costUsd: s.costUsd } : {}),
-        })),
-      };
-      await writeFile(
-        resolve(outputDir, CHECKPOINT_FILE),
-        yamlStringify(checkpoint, { indent: 2 }),
-        "utf-8",
-      );
-    } else {
+    if (!result.success) {
       budgetUsage.toolErrors += 1;
 
       // Abort if maxToolErrors exceeded
       if (effectiveBudget?.maxToolErrors !== undefined && budgetUsage.toolErrors > effectiveBudget.maxToolErrors) {
         budgetUsage.abortedBy = "maxToolErrors";
-        return {
-          success: false,
-          name: manifest.name,
-          steps: results,
-          completedSteps: completedSteps.size,
-          totalSteps: manifest.steps.length,
-          totalDuration: Date.now() - startTime,
-          outputDir,
-          error: `Budget exceeded: ${budgetUsage.toolErrors} failed steps > budget.maxToolErrors ${effectiveBudget.maxToolErrors}`,
-          budget: budgetUsage,
-        };
+        return stopped(`Budget exceeded: ${budgetUsage.toolErrors} failed steps > budget.maxToolErrors ${effectiveBudget.maxToolErrors}`, budgetUsage);
       }
 
-      if (options.failFast) {
-        return {
-          success: false,
-          name: manifest.name,
-          steps: results,
-          completedSteps: completedSteps.size,
-          totalSteps: manifest.steps.length,
-          totalDuration: Date.now() - startTime,
-          outputDir,
-          error: result.error,
-          budget: effectiveBudget ? budgetUsage : undefined,
-        };
-      }
+      if (options.failFast) return stopped(result.error, effectiveBudget ? budgetUsage : undefined);
     }
   }
 

@@ -154,7 +154,7 @@ export function registerThumbnailCommand(parent: Command): void {
           exitWithError(providerFailure(result.error ?? "Thumbnail generation failed", result.errorKind));
         }
 
-        const cost = estimateImageCostUsd("openai", undefined, result.images.length, undefined, size);
+        const cost = estimateImageCostUsd({ provider: "openai", count: result.images.length, size, quality: "high" });
         if (isJsonMode()) {
           outputSuccess({
             command: "generate thumbnail",

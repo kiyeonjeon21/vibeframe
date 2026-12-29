@@ -25,7 +25,7 @@ import { resolveProvider } from "../utils/provider-resolver.js";
 import { ApiKeyError, requireConfiguredApiKey } from "../utils/api-key.js";
 import { contractQuality, openImageGenerator, readImageInput, saveImage } from "./_shared/image-jobs.js";
 import { numberedPath } from "./_shared/default-output.js";
-import { estimateImageCostUsd } from "./_shared/image-cost.js";
+import { estimateImageCostUsd, type ImageCostRequest } from "./_shared/image-cost.js";
 import { withTake, type TakeContext, type TakeOutcome } from "../takes/record.js";
 import { execSafe, commandExists } from "../utils/exec-safe.js";
 import type { WriteImageOptions } from "../utils/image-file.js";
@@ -78,8 +78,7 @@ export interface ImageGenerateResult {
 function imageOutcome(
   result: { success: boolean; outputPath?: string; outputPaths?: string[]; provider?: string; model?: string },
   provider: string,
-  count: number,
-  size: { resolution?: string; size?: string; model?: string },
+  asked: Omit<ImageCostRequest, "provider">,
 ): TakeOutcome {
   return {
     reached: result.success,
@@ -88,7 +87,7 @@ function imageOutcome(
     model: result.model,
     outputs: result.outputPaths ?? (result.outputPath ? [result.outputPath] : []),
     fallbackCost: () => {
-      const cost = estimateImageCostUsd(result.provider ?? provider, result.model ?? size.model, count, size.resolution, size.size);
+      const cost = estimateImageCostUsd({ ...asked, provider: result.provider ?? provider, model: result.model ?? asked.model });
       return { usd: cost.costUsd, basis: cost.basis };
     },
   };
@@ -114,7 +113,7 @@ export async function executeImageGenerate(options: ImageGenerateOptions): Promi
       inputs: [],
     },
     () => runImageGenerate({ ...options, provider }),
-    (result) => imageOutcome(result, provider, result.images?.length ?? options.count ?? 1, options),
+    (result) => imageOutcome(result, provider, { model: options.model, count: result.images?.length ?? options.count, resolution: options.resolution, size: options.size, quality: options.quality }),
   );
 }
 
@@ -197,7 +196,7 @@ export async function executeImageEdit(options: ImageEditOptions): Promise<Image
       inputs: options.imagePaths.map((path) => ({ role: "source" as const, path })),
     },
     () => runImageEdit(options),
-    (result) => imageOutcome(result, provider, 1, options),
+    (result) => imageOutcome(result, provider, { model: options.model, resolution: options.resolution, quality: options.quality, inputImages: options.imagePaths.length }),
   );
 }
 

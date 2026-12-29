@@ -573,7 +573,7 @@ export async function executeFootageAssemble(
         id: `regenerate-clip-${id}`,
         kind: "command" as const,
         label: `Regenerate the missing clip for beat "${id}"`,
-        command: `vibe build ${projectDir} --beat ${id} --stage assets --force --json`,
+        command: `vibe build ${projectDir} --beat ${id} --stage assets --force video --json`,
         fixOwner: "vibe" as const,
         costTier: "very-high" as const,
         safeToAutoRun: false,

@@ -247,9 +247,9 @@ Checkpoints land next to the YAML: \`pipeline.yaml.checkpoint.json\`.
 5. **Declare \`budget:\`** on expensive pipelines:
    \`\`\`yaml
    budget:
-     tokens: 500_000
-     max_tool_errors: 3
-     cost_usd: 5.00
+     tokens: 500000
+     maxToolErrors: 3
+     costUsd: 5.00
    \`\`\`
 
 ## Converting ad-hoc shell sessions to pipelines
@@ -412,8 +412,8 @@ const META: Record<WalkthroughTopic, Pick<WalkthroughResult, "title" | "summary"
       "Sketch the workflow as YAML - `name`, `description`, then `steps:` with `id` + `action` + inputs/outputs.",
       "Reference previous step outputs via `$<step-id>.output` (or `$<step-id>.result.<field>` for structured returns).",
       "Run `vibe run pipeline.yaml --dry-run` to see the resolved graph + cost estimate before spending API budget.",
-      "Add a `budget:` block (tokens / cost_usd / max_tool_errors) to cap expensive runs.",
-      "Run `vibe run pipeline.yaml` to execute. Failed steps checkpoint to `pipeline.yaml.checkpoint.json`; resume with `--resume`.",
+      "Add a `budget:` block (tokens / costUsd / maxToolErrors) to cap expensive runs.",
+      "Run `vibe run pipeline.yaml` to execute. Progress is saved to `.pipeline-state.yaml` in the output folder; `--resume` skips finished steps and collects paid jobs left running.",
     ],
     relatedCommands: [
       "vibe run",

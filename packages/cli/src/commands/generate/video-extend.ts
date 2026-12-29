@@ -98,7 +98,7 @@ export function registerVideoExtendCommand(parent: Command): void {
           startedAt,
           costUsd: cost.costUsd,
           costEstimated: cost.estimated,
-          warnings: cost.warnings,
+          warnings: [...cost.warnings, ...(result.uncollected ? [result.uncollected] : [])],
           data: {
             provider,
             ...(result.takeId ? { takeId: result.takeId } : {}),
@@ -115,8 +115,9 @@ export function registerVideoExtendCommand(parent: Command): void {
       }
 
       if (record) {
-        spinner?.succeed(chalk.green(`Extension started: ${provider} task ${result.taskId}`));
-        console.log(chalk.dim(`  Check it with: ${record.retryWith[0]}`));
+        if (result.uncollected) spinner?.warn(chalk.yellow(`${result.uncollected} (${provider} task ${result.taskId})`));
+        else spinner?.succeed(chalk.green(`Extension started: ${provider} task ${result.taskId}`));
+        console.log(chalk.dim(`  ${result.uncollected ? "Collect it without paying again" : "Check it with"}: ${record.retryWith[0]}`));
         return;
       }
       spinner?.succeed(chalk.green("Video extended"));

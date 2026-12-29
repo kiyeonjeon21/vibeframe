@@ -1148,7 +1148,7 @@ function deriveProjectWorkflow(opts: {
     opts.build?.phase === "failed" ||
     opts.build?.status === "failed"
   ) {
-    retryWith.push(`vibe build ${opts.project} --stage assets --force --json`);
+    retryWith.push(`vibe build ${opts.project} --stage assets --json`);
     return {
       status: "failed",
       currentStage: currentStageFromBuild(opts.build) ?? (opts.jobs.failed > 0 ? "assets" : "init"),

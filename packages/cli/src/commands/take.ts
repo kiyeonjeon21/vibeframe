@@ -14,7 +14,6 @@ import chalk from "chalk";
 import { applyTiers } from "./_shared/cost-tier.js";
 import { exitWithError, failureFromError, isJsonMode, notFoundError, outputSuccess, spinner as createSpinner, usageError } from "./output.js";
 import { upperBoundCost } from "./_shared/actual-cost.js";
-import { createAndWriteJobRecord } from "./_shared/status-jobs.js";
 import { executeTakeList, executeTakeLog, executeTakeShow, type TakeScope } from "../takes/query.js";
 import { executeTakePromote } from "../takes/promote.js";
 import { executeTakePrune } from "../takes/prune.js";
@@ -372,21 +371,6 @@ function registerContinuation(continuation: VideoContinuation): void {
       if (!isJsonMode()) spin = createSpinner(`${extend ? "Extending" : "Editing"} ${id} on ${plan.provider} (this may take a few minutes)...`).start();
       const result = await run(false);
       if (!result.success) exitWithError(result.failure);
-      // A job left running gets a record, so 'vibe status job' can poll and download it later.
-      const record =
-        result.status !== "completed" && result.taskId
-          ? await createAndWriteJobRecord({
-              jobType: "generate-video",
-              provider: result.provider,
-              providerTaskId: result.taskId,
-              providerJob: result.job,
-              status: "running",
-              command: `vibe ${command}`,
-              prompt: result.prompt,
-              outputPath: result.output,
-              takeId: result.takeId,
-            })
-          : undefined;
       if (isJsonMode()) {
         // A provider that reported the charge was metered; outputSuccess prices the meter.
         const cost = result.metered
@@ -397,14 +381,15 @@ function registerContinuation(continuation: VideoContinuation): void {
           startedAt,
           costUsd: cost.costUsd,
           costEstimated: cost.estimated,
-          warnings: [...cost.warnings, ...(result.takeError ? [result.takeError] : [])],
-          data: { ...(result as unknown as Record<string, unknown>), jobId: record?.id, statusCommand: record?.retryWith[0] },
+          warnings: [...cost.warnings, ...(result.uncollected ? [result.uncollected] : []), ...(result.takeError ? [result.takeError] : [])],
+          data: result as unknown as Record<string, unknown>,
         });
         return;
       }
-      if (record) {
-        spin?.succeed(chalk.green(`${extend ? "Extension" : "Edit"} started: ${result.provider} task ${result.taskId}`));
-        console.log(chalk.dim(`  Check it with: ${record.retryWith[0]}`));
+      if (result.jobId) {
+        if (result.uncollected) spin?.warn(chalk.yellow(`${result.uncollected} (${result.provider} task ${result.taskId})`));
+        else spin?.succeed(chalk.green(`${extend ? "Extension" : "Edit"} started: ${result.provider} task ${result.taskId}`));
+        console.log(chalk.dim(`  ${result.uncollected ? "Collect it without paying again" : "Check it with"}: ${result.statusCommand}`));
         return;
       }
       spin?.succeed(chalk.green(`${extend ? "Extended" : "Edited"} ${id}${result.takeId ? ` as ${chalk.bold(result.takeId)}` : ""}`));

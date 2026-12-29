@@ -652,10 +652,10 @@ function inspectReportedAsset(opts: {
     file: opts.value,
     scene: opts.scene,
     beatId: opts.scene,
-    suggestedFix: "Rerun the relevant build stage with --force.",
+    suggestedFix: "Rerun the assets stage: it makes what is missing.",
   });
   opts.retryWith.push(
-    `vibe build ${opts.projectDir}${opts.scene ? ` --beat ${opts.scene}` : ""} --stage assets --force --json`
+    `vibe build ${opts.projectDir}${opts.scene ? ` --beat ${opts.scene}` : ""} --stage assets --json`
   );
 }
 
@@ -690,6 +690,8 @@ function inspectAssetFreshness(opts: {
   } else {
     opts.checks.assets.unknownFreshness.push(path);
   }
+  // A build remakes a stale asset by itself; only one of unknown freshness has to be named.
+  const force = freshness === "stale" ? "" : ` --force ${opts.kind}`;
   opts.issues.push({
     severity: "warning",
     code: freshness === "stale" ? "STALE_ASSET" : "UNKNOWN_ASSET_FRESHNESS",
@@ -701,10 +703,10 @@ function inspectAssetFreshness(opts: {
     scene: opts.beatId,
     beatId: opts.beatId,
     fixOwner: "vibe",
-    suggestedFix: "Rerun the relevant assets stage with --force.",
+    suggestedFix: `Rerun the assets stage${force && ` with${force}`}.`,
   });
   opts.retryWith.push(
-    `vibe build ${opts.projectDir}${opts.beatId ? ` --beat ${opts.beatId}` : ""} --stage assets --force --json`
+    `vibe build ${opts.projectDir}${opts.beatId ? ` --beat ${opts.beatId}` : ""} --stage assets${force} --json`
   );
 }
 
