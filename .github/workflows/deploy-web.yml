@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+  ONNXRUNTIME_NODE_INSTALL: skip
 
 jobs:
   deploy:

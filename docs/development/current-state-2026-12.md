@@ -24,7 +24,7 @@ Nothing here describes the execution contract as built: that contract is the M1 
 | Tests | vitest 1 | `packages/*/package.json` |
 | Media processing | FFmpeg and ffprobe as external processes, called through `execFile` without a shell | `packages/cli/src/utils/exec-safe.ts` |
 | Scene rendering | `@hyperframes/producer` (Chrome-based) | `packages/cli/package.json` |
-| Native dependencies | `kokoro-js`, `onnxruntime-node`, `sharp`, kept external to the CLI bundle | `packages/cli/build.js` |
+| Native dependencies | `onnxruntime-node`, `sharp` (through `@huggingface/transformers`), kept external to the CLI bundle | `packages/cli/build.js` |
 | Public site | Next.js 14, React 18, Tailwind | `apps/web/package.json` |
 | Distribution | npm, `@vibeframe/cli` and `@vibeframe/mcp-server`, published by a manual workflow with npm Trusted Publishing | `.github/workflows/publish.yml` |
 

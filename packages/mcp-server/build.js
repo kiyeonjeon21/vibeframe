@@ -59,27 +59,13 @@ export async function buildServerBundle({ outDir = "dist", bundleHostDeps = fals
         "const require = __vfCreateRequire(import.meta.url);",
       ].join("\n"),
     },
-    // Externals are limited to:
-    // 1. MCP SDK + zod — host communicates through these; must match host version
-    //    (npm builds only; MCPB builds carry them inside the bundle).
-    // 2. Native/heavy optional graphs that are only loaded dynamically.
+    // Only the MCP SDK and zod stay outside: the host communicates through
+    // these, so they must match its version (npm builds only; MCPB builds carry
+    // them inside the bundle).
     // Provider SDKs are bundled so `npx -y @vibeframe/mcp-server` works in a
     // clean MCP host without requiring users to install peer dependencies.
     external: [
       ...(bundleHostDeps ? [] : ["@modelcontextprotocol/sdk", "@modelcontextprotocol/sdk/*", "zod"]),
-      // KokoroProvider loads kokoro-js via dynamic import only when local TTS
-      // actually runs. The heavy native graph (~150 MB across onnxruntime-node
-      // + transformers.js) stays external — bundling it would hit esbuild's
-      // "no loader for .node files" on prebuilt binaries. kokoro-js is
-      // declared in optionalDependencies so npm installs resolve the whole
-      // transitive graph (transformers → onnxruntime-node + sharp) next to
-      // the bundle; without that, `npx @vibeframe/mcp-server` kokoro TTS
-      // fails with ERR_MODULE_NOT_FOUND.
-      "kokoro-js",
-      "@huggingface/transformers",
-      "onnxruntime-node",
-      "onnxruntime-node/*",
-      "sharp",
     ],
     // Zod 4's `zod` and `zod/v4` are the same module. The MCP SDK imports the
     // second, and esbuild then leaves out the call that initializes it, so the

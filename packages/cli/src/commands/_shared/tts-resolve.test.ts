@@ -210,17 +210,17 @@ describe("resolveTtsProvider", () => {
       const r = await resolveTtsProvider(provider);
       const result = await r.call("Hello.", { voice, speed });
 
-      expect(synthesize).toHaveBeenCalledWith({ text: "Hello.", voice, speed, model: undefined }, { onProgress: undefined });
+      expect(synthesize).toHaveBeenCalledWith({ text: "Hello.", voice, speed, model: undefined }, { onDownload: expect.any(Function) });
       expect(result).toMatchObject({ success: true, characterCount: 6, model: "m" });
       expect(Buffer.isBuffer(result.audioBuffer)).toBe(true);
     });
 
-    it("forwards voice + speed + onProgress to Kokoro", async () => {
+    it("forwards voice + speed + onDownload to Kokoro", async () => {
       const r = await resolveTtsProvider("kokoro");
-      const onProgress = vi.fn();
-      await r.call("Hello.", { voice: "af_heart", speed: 1.0, onProgress });
+      const onDownload = vi.fn();
+      await r.call("Hello.", { voice: "af_heart", speed: 1.0, onDownload });
 
-      expect(synthesize).toHaveBeenCalledWith({ text: "Hello.", voice: "af_heart", speed: 1.0, model: undefined }, { onProgress });
+      expect(synthesize).toHaveBeenCalledWith({ text: "Hello.", voice: "af_heart", speed: 1.0, model: undefined }, { onDownload });
     });
 
     it("returns a provider failure as data instead of throwing", async () => {

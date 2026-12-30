@@ -36,7 +36,7 @@ The repository at `bf7ec34` gives these facts:
   `.github/workflows/publish.yml` builds on a single `ubuntu-latest` job, packs `@vibeframe/mcp-server` and `@vibeframe/cli` with `pnpm pack`, and publishes them with npm Trusted Publishing.
   It has no per-platform build matrix.
 - **Both published packages are esbuild bundles.**
-  `packages/cli/build.js` inlines every workspace package, including the private `@vibeframe/ai-providers`, into one `dist/index.js`, and keeps native dependencies (`kokoro-js`, `onnxruntime-node`, `sharp`) external because their `.node` prebuilts cannot be bundled.
+  `packages/cli/build.js` inlines every workspace package, including the private `@vibeframe/ai-providers`, into one `dist/index.js`, and keeps native dependencies (`onnxruntime-node` and `sharp`, through `@huggingface/transformers`) external because their `.node` prebuilts cannot be bundled.
   `packages/mcp-server/build.js` bundles the CLI's `tools/manifest` and `tools/adapters/mcp` sources into the server, and for the MCPB Desktop Extension the bundle is the whole install, with no `node_modules` next to it.
 - **Heavy media work already runs outside Node.**
   FFmpeg and ffprobe run as external processes through `execSafe` (`execFile`, no shell) in `packages/cli/src/utils/exec-safe.ts`, with 48 direct `execSafe("ffmpeg", ...)` or `execSafe("ffprobe", ...)` calls in 28 non-test files.

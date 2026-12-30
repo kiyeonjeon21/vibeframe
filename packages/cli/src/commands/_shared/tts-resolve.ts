@@ -10,7 +10,7 @@
  *     set: a dedicated TTS key signals intent.
  *   - **Gemini** - cloud `gemini-3.8-flash-tts` on `GOOGLE_API_KEY`, about
  *     $0.0135/min of audio. Next when a Google key is set.
- *   - **Kokoro** - local Apache 2.0 model, free, ~90MB first-call download.
+ *   - **Kokoro** - local Apache 2.0 model, free, ~93 MB first-call download.
  *     The fallback for key-less users.
  *
  * The pick itself (names, keys, `auto` order) lives in `tts-providers.ts`,
@@ -18,9 +18,10 @@
  */
 
 import { createSpeechGenerator, isProviderError, speechAudioExtension } from "@vibeframe/ai-providers";
-import type { KokoroLoadEvent, ProviderErrorKind } from "@vibeframe/ai-providers";
+import type { ModelDownloadEvent, ProviderErrorKind } from "@vibeframe/ai-providers";
 import { getApiKey, getConfiguredApiKey } from "../../utils/api-key.js";
 import { ApiKeyError } from "../../utils/api-key-error.js";
+import { showModelDownload } from "../output.js";
 import {
   TTS_PROVIDER_KEYS,
   pickTtsProvider,
@@ -42,8 +43,8 @@ export interface TtsCallOptions {
   speed?: number;
   /** Catalog model ID or alias for the resolved provider. */
   model?: string;
-  /** Cold-start progress callback (Kokoro only - fires on first ~330MB load). */
-  onProgress?: (event: KokoroLoadEvent) => void;
+  /** The first-use download of a local model (Kokoro). Default: show it on an interactive terminal. */
+  onDownload?: (event: ModelDownloadEvent) => void;
 }
 
 /** Result of a TTS call. Same shape for every provider. */
@@ -95,7 +96,7 @@ async function build(provider: ResolvedTtsProvider, key?: string): Promise<TtsRe
     try {
       const result = await generator.synthesize(
         { text, voice: opts?.voice, speed: opts?.speed, model: opts?.model },
-        { onProgress: opts?.onProgress }
+        { onDownload: opts?.onDownload ?? showModelDownload }
       );
       return {
         success: true,

@@ -26,7 +26,7 @@ import { buildServerBundle } from "./build.js";
  * self-contained (bundleHostDeps) and the user's workspace folder reaches the
  * server via the VIBE_MCP_WORKSPACE env mapping below. Local kokoro TTS ships
  * as a pruned WASM-only runtime under server/kokoro-runtime (see
- * stageKokoroRuntime) so free narration works with zero npm steps. Local
+ * stageModelRuntime) so free narration works with zero npm steps. Local
  * Whisper transcription runs on the same transformers.js build.
  */
 
@@ -39,123 +39,55 @@ mkdirSync(stage, { recursive: true });
 
 await buildServerBundle({ outDir: join(stage, "server"), bundleHostDeps: true });
 
-stageKokoroRuntime(join(stage, "server", "kokoro-runtime"));
+stageModelRuntime(join(stage, "server", "kokoro-runtime"));
 
 /**
- * Stage a self-contained, WASM-only kokoro-js runtime the extension can load
- * with no npm install on the user's machine (`KokoroProvider.
- * loadBundledKokoroRuntime` reads it via the VIBE_KOKORO_RUNTIME env below).
+ * Stage the engine of the local models (Kokoro speech, Whisper transcription)
+ * so that it runs with no npm install: `findTransformers` in ai-providers
+ * finds it through VIBE_KOKORO_RUNTIME below.
  *
- * kokoro-js's normal dependency graph needs onnxruntime-node and sharp —
- * platform-native binaries that cannot ship in a portable zip. The pruned
- * tree avoids both:
- *
- *   - @huggingface/transformers is pinned to its WEB build (no native
- *     imports). Its package.json is rewritten so Node resolution lands on
- *     dist/transformers.web.js, and the one line that picks the webpack-
- *     stubbed onnxruntime-node namespace is patched to use onnxruntime-web
- *     instead (the stub is an empty module; under Node the web build's
- *     "cpu" device then executes on onnxruntime-web's WASM engine).
- *   - onnxruntime-web ships only its Node entry + the single WASM artifact
- *     that entry loads.
- *
- * Verified end-to-end before this was wired up: model loads in ~10s on
- * first use (88MB download, cached per-user by KokoroProvider), ~0.5s after,
- * ~5s synthesis for a 14s line.
+ * Its Node build needs onnxruntime-node and sharp, native binaries that cannot
+ * ship in one zip for every platform. The web build runs on onnxruntime-web
+ * instead and has everything else inlined. "onnxruntime-web/webgpu", the
+ * browser runtime it imports, leads here to onnxruntime-web's Node entry,
+ * which runs on one WASM file.
  */
-function stageKokoroRuntime(runtimeRoot) {
-  // Resolve a dependency's package ROOT. `resolve("<pkg>/package.json")`
-  // throws for these packages (their exports maps don't expose it), so
-  // resolve the entry file and climb until the package.json whose `name`
-  // matches — plain findUp stops early on stubs like
-  // onnxruntime-common/dist/esm/package.json.
-  const pkgDir = (specifier, from) => {
-    const r = createRequire(join(from ?? resolve("."), "package.json"));
-    let dir = dirname(r.resolve(specifier));
+function stageModelRuntime(runtimeRoot) {
+  // `require.resolve("<pkg>/package.json")` throws for packages whose exports
+  // leave it out, so climb from the entry to the package.json with that name.
+  const pkgDir = (name, from) => {
+    let dir = dirname(createRequire(join(from, "package.json")).resolve(name));
     for (;;) {
-      const pj = join(dir, "package.json");
-      if (existsSync(pj) && JSON.parse(readFileSync(pj, "utf8")).name === specifier) {
-        return dir;
-      }
-      const parent = dirname(dir);
-      if (parent === dir) throw new Error(`package root not found for ${specifier}`);
-      dir = parent;
+      const manifest = join(dir, "package.json");
+      if (existsSync(manifest) && readJson(manifest).name === name) return dir;
+      if (dirname(dir) === dir) throw new Error(`package root not found for ${name}`);
+      dir = dirname(dir);
     }
   };
-
-  const kokoroDir = pkgDir("kokoro-js");
-  const transformersDir = pkgDir("@huggingface/transformers", kokoroDir);
-  const phonemizerDir = pkgDir("phonemizer", kokoroDir);
-  const jinjaDir = pkgDir("@huggingface/jinja", transformersDir);
-  const ortWebDir = pkgDir("onnxruntime-web", transformersDir);
-  const ortCommonDir = pkgDir("onnxruntime-common", ortWebDir);
-
-  const mods = join(runtimeRoot, "node_modules");
-
-  // kokoro-js: entry + bundled voice embeddings (read from <pkg>/voices via fs).
-  for (const piece of ["package.json", "LICENSE", "dist", "voices"]) {
-    cpSync(join(kokoroDir, piece), join(mods, "kokoro-js", piece), { recursive: true });
-  }
-
-  // Small pure-JS deps ship whole.
-  cpSync(phonemizerDir, join(mods, "phonemizer"), { recursive: true });
-  cpSync(jinjaDir, join(mods, "@huggingface", "jinja"), { recursive: true });
-  cpSync(ortCommonDir, join(mods, "onnxruntime-common"), { recursive: true });
-
-  // onnxruntime-web: Node entry + the WASM engine it loads (wasmPaths points
-  // here at runtime). Everything else in its 86MB dist is browser-only.
-  const ortStage = join(mods, "onnxruntime-web");
-  mkdirSync(join(ortStage, "dist"), { recursive: true });
-  copyFileSync(join(ortWebDir, "package.json"), join(ortStage, "package.json"));
-  if (existsSync(join(ortWebDir, "LICENSE")))
-    copyFileSync(join(ortWebDir, "LICENSE"), join(ortStage, "LICENSE"));
-  for (const file of [
-    "ort.node.min.mjs",
-    "ort-wasm-simd-threaded.mjs",
-    "ort-wasm-simd-threaded.wasm",
-  ]) {
-    copyFileSync(join(ortWebDir, "dist", file), join(ortStage, "dist", file));
-  }
-
-  // transformers: web build only, with two bundle-time modifications.
-  const tfStage = join(mods, "@huggingface", "transformers");
-  mkdirSync(join(tfStage, "dist"), { recursive: true });
-  if (existsSync(join(transformersDir, "LICENSE")))
-    copyFileSync(join(transformersDir, "LICENSE"), join(tfStage, "LICENSE"));
-
-  // (1) Rewrite exports so Node resolution (kokoro-js's bare import) lands on
-  // the web build, and drop the native deps from the manifest.
-  const tfPkg = JSON.parse(readFileSync(join(transformersDir, "package.json"), "utf8"));
-  const webEntry = "./dist/transformers.web.js";
-  tfPkg.main = webEntry;
-  tfPkg.exports = {
-    node: { import: { default: webEntry }, require: { default: webEntry } },
-    default: { default: webEntry },
+  const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+  /** Copy `files` of a package, its license, and its package.json with `changes`. */
+  const stagePackage = (name, dir, files, changes) => {
+    const out = join(runtimeRoot, "node_modules", name);
+    for (const file of [...files, "LICENSE"]) {
+      if (existsSync(join(dir, file))) cpSync(join(dir, file), join(out, file), { recursive: true });
+      else if (file !== "LICENSE") throw new Error(`${name} has no ${file} any more`);
+    }
+    writeFileSync(join(out, "package.json"), JSON.stringify({ ...readJson(join(dir, "package.json")), ...changes }, null, 2) + "\n");
   };
-  tfPkg.dependencies = {
-    "@huggingface/jinja": tfPkg.dependencies["@huggingface/jinja"],
-    "onnxruntime-web": tfPkg.dependencies["onnxruntime-web"],
-  };
-  writeFileSync(join(tfStage, "package.json"), JSON.stringify(tfPkg, null, 2) + "\n");
 
-  // (2) Patch the ONNX namespace pick: under Node the web build grabs the
-  // webpack-stubbed onnxruntime-node module (an empty object — no
-  // InferenceSession). Point it at the real onnxruntime-web import instead.
-  const tfBundle = readFileSync(join(transformersDir, "dist", "transformers.web.js"), "utf8");
-  const needle = "ONNX = onnxruntime_node__WEBPACK_IMPORTED_MODULE_1__ ??";
-  const count = tfBundle.split(needle).length - 1;
-  if (count !== 1) {
-    throw new Error(
-      `kokoro-runtime patch needle matched ${count} times (expected 1) — ` +
-        "@huggingface/transformers web build changed; re-verify the WASM runtime."
-    );
-  }
-  writeFileSync(
-    join(tfStage, "dist", "transformers.web.js"),
-    tfBundle.replace(needle, "ONNX = onnxruntime_web__WEBPACK_IMPORTED_MODULE_2__ ??")
-  );
+  const transformers = pkgDir("@huggingface/transformers", resolve("."));
+  const ortWeb = pkgDir("onnxruntime-web", transformers);
 
-  console.log(`Staged WASM kokoro runtime at ${runtimeRoot}`);
+  stagePackage("phonemizer", pkgDir("phonemizer", resolve(".")), ["dist/phonemizer.js", "dist/phonemizer.cjs"], {});
+  stagePackage("onnxruntime-common", pkgDir("onnxruntime-common", ortWeb), ["dist"], {});
+  const ortEntry = "dist/ort.node.min.mjs";
+  stagePackage("onnxruntime-web", ortWeb, [ortEntry, "dist/ort-wasm-simd-threaded.mjs", "dist/ort-wasm-simd-threaded.wasm"], {
+    exports: { ".": `./${ortEntry}`, "./webgpu": `./${ortEntry}` },
+  });
+  const webEntry = "dist/transformers.web.js";
+  stagePackage("@huggingface/transformers", transformers, [webEntry], { main: `./${webEntry}`, exports: `./${webEntry}` });
+
+  console.log(`Staged the WASM runtime of the local models at ${runtimeRoot}`);
 }
 
 // Extension icon — the square web logo (512x512 PNG, Desktop-recommended size).

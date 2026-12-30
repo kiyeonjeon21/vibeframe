@@ -1,10 +1,5 @@
-import { realpathSync } from "node:fs";
-import { createRequire } from "node:module";
-import nodePath, { join, sep, type PlatformPath } from "node:path";
-import { pathToFileURL } from "node:url";
-
-import { modelDirName, modelRoot } from "../local-model/model-files.js";
-import { openModelProcess, openModelWorker } from "../local-model/model-host.js";
+import { modelDirName } from "../local-model/model-files.js";
+import { OPEN_TRANSFORMERS, findTransformers, openModel, type TransformersRuntime } from "../local-model/transformers.js";
 import { ProviderError } from "../shared/errors.js";
 import { WHISPER_MODEL } from "./whisper-model.js";
 
@@ -34,30 +29,38 @@ export interface WhisperEngine {
 
 const UNSUPPORTED_LANGUAGE = "UNSUPPORTED_LANGUAGE";
 
+/** Samples per encoder frame: 20 ms at 16 kHz. */
+const SAMPLES_PER_FRAME = 320;
+/** The model's output limit of 448 tokens, less the start, language, task and timestamp tokens. */
+const MAX_NEW_TOKENS = 444;
+
 const WHISPER_PROGRAM = `
-import { readFile } from "node:fs/promises";
-let tf, asr;
+${OPEN_TRANSFORMERS}
+let tf, asr, frames, languageToken;
 export default () => ({
-  async load({ entry, root, name, wasmPaths }) {
-    const module = await import(entry);
-    tf = module.pipeline ? module : module.default;
-    const { env } = tf;
-    // The files are already on disk, checked against their pinned hashes.
-    env.allowLocalModels = true;
-    env.allowRemoteModels = false;
-    env.useBrowserCache = false;
-    env.useFSCache = false;
-    env.localModelPath = root;
-    if (wasmPaths) {
-      env.backends.onnx.wasm.wasmPaths = wasmPaths;
-      // The web build has no file access of its own.
-      env.useCustomCache = true;
-      env.customCache = {
-        match: (path) => readFile(path).then((bytes) => new Response(bytes), () => undefined),
-        put: async () => {},
-      };
-    }
-    asr = await tf.pipeline("automatic-speech-recognition", name, { dtype: "q8", device: "cpu" });
+  async load({ name, ...runtime }) {
+    tf = await openTransformers(runtime);
+    asr = await tf.pipeline("automatic-speech-recognition", name, { dtype: "q8" });
+    // This version gives every word the time of the next one: it skips one
+    // row too many of the attention, whose row i is about token i + 1
+    // (https://github.com/huggingface/transformers.js/pull/1809).
+    // It also looks for words in the padding after the audio.
+    const extract = asr.model._extract_token_timestamps.bind(asr.model);
+    asr.model._extract_token_timestamps = (outputs, heads, numFrames, precision, promptLength) => {
+      const times = extract(outputs, heads, frames, precision, promptLength - 1);
+      times.data.copyWithin(promptLength, promptLength - 1);
+      return times;
+    };
+    // It also cuts the language off the output, and then takes a sentence
+    // without spaces (Japanese, Chinese, Thai) for one word.
+    const decode = asr.tokenizer._decode_asr.bind(asr.tokenizer);
+    asr.tokenizer._decode_asr = (parts, options) => {
+      for (const part of parts) {
+        part.tokens.unshift(languageToken);
+        part.token_timestamps.unshift(0);
+      }
+      return decode(parts, options);
+    };
   },
   async listen({ samples }) {
     // Whisper's first token after "start of transcript" is the language, or "nobody speaks".
@@ -71,7 +74,7 @@ export default () => ({
     const total = logits.data.reduce((sum, value) => sum + Math.exp(value - max), 0);
     const probability = (id) => Math.exp(logits.data[id] - max) / total;
     const [token, id] = Object.entries(ids).reduce((a, b) => (logits.data[b[1]] > logits.data[a[1]] ? b : a));
-    const [noSpeechId] = asr.tokenizer.model.convert_tokens_to_ids(["<|nocaptions|>"]);
+    const [noSpeechId] = asr.tokenizer.convert_tokens_to_ids(["<|nocaptions|>"]);
     return {
       language: token.slice(2, -2),
       languageProbability: probability(id),
@@ -79,10 +82,18 @@ export default () => ({
     };
   },
   async transcribe({ samples, language }) {
-    if (!("<|" + language + "|>" in asr.model.generation_config.lang_to_id)) {
+    languageToken = asr.model.generation_config.lang_to_id["<|" + language + "|>"];
+    if (languageToken === undefined) {
       throw Object.assign(new Error("unknown language"), { code: "${UNSUPPORTED_LANGUAGE}" });
     }
-    const { chunks } = await asr(samples, { language, task: "transcribe", return_timestamps: "word" });
+    frames = Math.max(1, Math.floor(samples.length / ${SAMPLES_PER_FRAME}));
+    const { chunks } = await asr(samples, {
+      language,
+      task: "transcribe",
+      return_timestamps: "word",
+      // Also keeps it to one pass: a second one would run over the padding.
+      max_new_tokens: ${MAX_NEW_TOKENS},
+    });
     return chunks.map(({ text, timestamp: [start, end] }) => ({ text, start, end: end ?? undefined }));
   },
 });
@@ -91,76 +102,12 @@ export default () => ({
 /** A long-lived server gives the model's memory (about 2 GB) back after this long without work. */
 const IDLE_MS = 60_000;
 
-interface TransformersRuntime {
-  /** URL of the module to import. */
-  entry: string;
-  /** Set for the web build, which runs on WASM. */
-  wasmPaths?: string;
-}
-
-/**
- * Whether `file` is somewhere in `folder`. The two may be spelled
- * differently: with a symbolic link on the way, or on Windows with other
- * slashes, as Claude Desktop writes the extension's folder.
- */
-export function isInsideFolder(folder: string, file: string, path: PlatformPath = nodePath): boolean {
-  const real = (name: string) => {
-    try {
-      return realpathSync.native(name);
-    } catch {
-      return name;
-    }
-  };
-  const way = path.relative(real(folder), real(file));
-  return way !== "" && way !== ".." && !way.startsWith(".." + path.sep) && !path.isAbsolute(way);
-}
-
-/**
- * Find transformers.js: the copy kokoro-js brings, from this install, then
- * the workspace's, then the WASM build inside the Claude Desktop extension
- * (`VIBE_KOKORO_RUNTIME`).
- */
-export function findTransformers(
-  bundled = process.env.VIBE_KOKORO_RUNTIME?.trim(),
-  origins = [import.meta.url, join(process.cwd(), "package.json"), ...(bundled ? [join(bundled, "package.json")] : [])]
-): TransformersRuntime {
-  for (const origin of origins) {
-    let path: string;
-    try {
-      const kokoro = createRequire(origin).resolve("kokoro-js");
-      path = createRequire(kokoro).resolve("@huggingface/transformers");
-    } catch {
-      continue;
-    }
-    const entry = pathToFileURL(path).href;
-    if (!bundled || !isInsideFolder(bundled, path)) return { entry };
-    return {
-      entry,
-      wasmPaths: pathToFileURL(join(bundled, "node_modules", "onnxruntime-web", "dist") + sep).href,
-    };
-  }
-  throw new ProviderError({
-    kind: "unsupported",
-    provider: "local",
-    message:
-      "Local Whisper is unavailable: its engine (@huggingface/transformers, installed with kokoro-js) could not be found. " +
-      "Install it with `npm i kokoro-js` in your workspace folder, or set ELEVENLABS_API_KEY to transcribe with ElevenLabs Scribe.",
-  });
-}
-
 /** Load the model from disk. `onClosed` reports that it ended and a new one is needed. */
 export async function openWhisperEngine(
   onClosed: () => void,
-  runtime: TransformersRuntime = findTransformers()
+  runtime: TransformersRuntime = findTransformers("local", "Local Whisper", "set ELEVENLABS_API_KEY to transcribe with ElevenLabs Scribe")
 ): Promise<WhisperEngine> {
-  const open = process.versions.electron ? openModelWorker : openModelProcess;
-  const host = open(WHISPER_PROGRAM, { label: "Whisper", onClosed, idleMs: IDLE_MS });
-  try {
-    await host.call("load", { ...runtime, root: modelRoot(), name: modelDirName(WHISPER_MODEL) });
-  } catch (error) {
-    host.close(error as Error);
-    throw error;
-  }
+  const host = await openModel(WHISPER_PROGRAM, runtime, { name: modelDirName(WHISPER_MODEL) }, { label: "Whisper", onClosed, idleMs: IDLE_MS });
   return {
     listen: (samples) => host.call("listen", { samples }),
     transcribe: (samples, language) =>

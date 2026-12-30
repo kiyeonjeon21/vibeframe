@@ -5,26 +5,23 @@ import { Worker } from "node:worker_threads";
 /**
  * Runs a local model (Kokoro speech, Whisper transcription) in a child process.
  *
- * Their native engine (onnxruntime-node) aborts the process that loaded it
- * when that process calls `process.exit()` or dies of an uncaught error,
- * replacing the exit code with 134, and kokoro-js's phonemizer installs global
- * error handlers. In a child neither can reach VibeFrame. A worker thread is
- * not enough: it still aborts when the process exits in the middle of an
- * inference.
+ * What a model brings along acts on its whole process: Kokoro's phonemizer
+ * installs global error handlers that rethrow, and a native engine
+ * (onnxruntime-node) can end it; versions before 1.30 aborted on every
+ * `process.exit()`. In a child neither reaches VibeFrame, and ending it gives
+ * all of the model's memory back.
  *
  * What the child runs is an ES module in a string, because the CLI and the MCP
  * server ship as single-file bundles, with no second module to point `node`
- * at. Its default export takes `progress` and returns the methods:
+ * at. Its default export returns the methods:
  *
- *     export default (progress) => ({ async load(params) {...} })
+ *     export default () => ({ async load(params) {...} })
  */
 export type ModelProgram = string;
 
 /** The methods of a {@link ModelProgram}, wherever it runs. */
 export interface ModelHost {
   call<T>(method: string, params: Record<string, unknown>): Promise<T>;
-  /** Receives what the program passes to `progress`. */
-  onProgress?: (event: unknown) => void;
   /** Stop a host that is no longer wanted; its calls reject with `reason`. */
   close(reason: Error): void;
 }
@@ -34,7 +31,7 @@ const moduleUrl = (code: string) => `data:text/javascript,${encodeURIComponent(c
 /** The host's own code, given `send` and `receive`: answers calls with the program's methods. */
 const answerCalls = (program: ModelProgram) => `
 const { default: create } = await import(${JSON.stringify(moduleUrl(program))});
-const methods = create((event) => send({ progress: JSON.parse(JSON.stringify(event ?? {})) }));
+const methods = create();
 receive(async ({ id, method, params }) => {
   try {
     send({ id, result: await methods[method](params) });
@@ -58,10 +55,9 @@ const receive = (answer) => parentPort.on("message", answer);
 ${answerCalls(program)}`;
 
 interface HostReply {
-  id?: number;
+  id: number;
   result?: unknown;
   error?: { message: string; code?: string };
-  progress?: unknown;
 }
 
 interface PendingCall {
@@ -127,9 +123,9 @@ export function openModelProcess(program: ModelProgram, options: ModelHostOption
 }
 
 /**
- * Run the program in a worker thread, for hosts with no Node to spawn: under
- * Electron (the Claude Desktop extension host) `process.execPath` is the app
- * itself. Safe for WASM engines.
+ * Run the program in a worker thread. For WASM engines, which start threads
+ * of their own: those fail in a child whose code is a string. And for hosts
+ * with no Node to spawn: under Electron `process.execPath` is the app itself.
  */
 export function openModelWorker(program: ModelProgram, options: ModelHostOptions): ModelHost {
   return openHost(options, ({ onReply, onEnd }) => {
@@ -165,10 +161,6 @@ function openHost(options: ModelHostOptions, open: (events: ChannelEvents) => Ch
       end(new Error(`The ${options.label} process ${reason}`));
     },
     onReply(reply) {
-      if (reply.id === undefined) {
-        host.onProgress?.(reply.progress);
-        return;
-      }
       const call = pending.get(reply.id);
       if (!call) return;
       pending.delete(reply.id);

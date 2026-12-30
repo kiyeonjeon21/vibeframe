@@ -29,7 +29,7 @@ Config file locations:
 **External deps** (NOT bundled — must be declared in `dependencies` or `peerDependencies`):
 - `@modelcontextprotocol/sdk`, `zod` — MCP protocol; host controls version
 - `@anthropic-ai/sdk`, `@google/generative-ai`, `openai` — optional AI SDKs via `peerDependencies`
-- `kokoro-js` - `optionalDependencies`; transitively provides `@huggingface/transformers`, `onnxruntime-node`, `sharp` (native `.node` binaries can't be bundled). Loaded only when local Kokoro TTS or local Whisper runs, in a child process (`packages/ai-providers/src/local-model/model-host.ts`).
+- `@huggingface/transformers` (exact version) and `phonemizer` - `optionalDependencies`, found at run time by `findTransformers` (`packages/ai-providers/src/local-model/transformers.ts`); the first brings `onnxruntime-node` and `sharp` (native `.node` binaries can't be bundled). Loaded only when local Kokoro TTS or local Whisper runs, in a child process (`packages/ai-providers/src/local-model/model-host.ts`).
 
 **Runtime artifacts copied next to the bundle by `build.js`:** `hyperframe.manifest.json` + `hyperframe.runtime.iife.js` (the bundled `@hyperframes/producer` resolves its verified runtime as siblings of its module file — without these every render fails with "Missing manifest").
 
@@ -52,13 +52,13 @@ has no node_modules. The manifest maps the user's workspace folder to
 `VIBE_MCP_WORKSPACE` (server chdirs there via `applyWorkspaceEnv()`), and maps
 optional API-key fields to env vars. Local kokoro TTS ships INSIDE the .mcpb
 as a pruned WASM-only runtime (`server/kokoro-runtime`, staged by
-`stageKokoroRuntime` in build-mcpb.js): @huggingface/transformers is pinned to
-its web build with a one-line patch pointing its ONNX namespace at
-onnxruntime-web (no onnxruntime-node, no sharp), and the manifest exposes the
-tree via `VIBE_KOKORO_RUNTIME`. `KokoroProvider` load order: bare import (npm)
-→ `<workspace>/node_modules/kokoro-js` → bundled runtime; the bundled path
-caches the ~88MB model in `~/.cache/vibeframe/models` (the web build has no FS
-cache, and the extension dir is replaced on update).
+`stageModelRuntime` in build-mcpb.js): the web build of
+@huggingface/transformers on onnxruntime-web's Node entry (no
+onnxruntime-node, no sharp). The manifest exposes the tree via
+`VIBE_KOKORO_RUNTIME`, and local Whisper uses it too. It runs in a worker
+thread. Load order: own install (npm) → workspace `node_modules` → bundled
+runtime. Models are cached in `~/.cache/vibeframe/models`.
+Run `build:mcpb` after `pnpm build`: it bundles the built packages.
 CI (`publish.yml`) builds the .mcpb on every release and attaches it to the
 GitHub Release. Why this exists: Claude Desktop builds can rewrite
 `claude_desktop_config.json` from memory and mangle hand-edited entries into

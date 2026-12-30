@@ -920,17 +920,15 @@ export async function executeSceneAdd(opts: SceneAddOptions): Promise<SceneAddRe
     const resolution = await resolveTtsProvider(opts.tts ?? "auto");
     opts.onProgress?.(
       resolution.provider === "kokoro"
-        ? "Generating narration with Kokoro (local — first run downloads a ~90MB model)..."
+        ? "Generating narration with Kokoro (local; the first run downloads 93 MB)..."
         : resolution.provider === "gemini"
           ? "Generating narration with Gemini TTS..."
           : "Generating narration with ElevenLabs..."
     );
     const tts = await resolution.call(narrationText, {
       voice: opts.voice,
-      onProgress: (event) => {
-        if (event.status === "progress" && typeof event.progress === "number") {
-          opts.onProgress?.(`Kokoro model: ${event.file ?? ""} ${Math.round(event.progress)}%`);
-        }
+      onDownload: ({ label, loadedBytes, totalBytes }) => {
+        opts.onProgress?.(`Downloading ${label}: ${Math.floor((loadedBytes / totalBytes) * 100)}%`);
       },
     });
     if (!tts.success || !tts.audioBuffer) {

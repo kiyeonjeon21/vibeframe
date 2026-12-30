@@ -1,37 +1,26 @@
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
-import type {
-  AICapability,
-  AIProvider,
-  ProviderConfig,
-} from "../interface/types.js";
-import { defaultModel } from "../catalog/catalog.js";
+import type { AICapability, AIProvider, ProviderConfig } from "../interface/types.js";
+import { ensureModelFiles, type ModelDownloadEvent } from "../local-model/model-files.js";
+import { ProviderError, isProviderError } from "../shared/errors.js";
 import type { SpeechGenerator, SpeechRequest, SpeechResult, SpeechSynthesisOptions } from "../speech/contract.js";
-import { ProviderError } from "../shared/errors.js";
 import { splitSpeechText } from "../speech/split-text.js";
-import { modelRoot } from "../local-model/model-files.js";
 import { recordUsage } from "../usage/meter.js";
 import { resolveCatalogModel } from "../video/models.js";
-import { openKokoroProcess } from "./kokoro-process.js";
-import type { KokoroFactory, KokoroModel } from "./runtime-types.js";
+import { KOKORO_SAMPLE_RATE, openKokoroEngine, type KokoroEngine } from "./kokoro-engine.js";
+import { KOKORO_VOICES, kokoroModel, type KokoroVoice } from "./kokoro-model.js";
 import { encodeFloatWav } from "./wav.js";
 
+/** American English, the best graded voice in the model card. */
+export const KOKORO_DEFAULT_VOICE: KokoroVoice = "af_heart";
+
 /**
- * Default voice for Kokoro. American English, "A" overall grade in the
- * model card. Same default the upstream library uses.
+ * The model hears at most 510 tokens, roughly 25 seconds of speech, and drops
+ * the rest without a word, so long narration is spoken in chunks of whole
+ * sentences and joined.
  */
-export const KOKORO_DEFAULT_VOICE = "af_heart";
+export const KOKORO_MAX_CHUNK_CHARS = 300;
 
-/** The voices kokoro-js ships; a test compares this list with the installed package. */
-export const KOKORO_VOICES = [
-  "af_heart", "af_alloy", "af_aoede", "af_bella", "af_jessica", "af_kore", "af_nicole",
-  "af_nova", "af_river", "af_sarah", "af_sky", "am_adam", "am_echo", "am_eric",
-  "am_fenrir", "am_liam", "am_michael", "am_onyx", "am_puck", "am_santa", "bf_emma",
-  "bf_isabella", "bm_george", "bm_lewis", "bf_alice", "bf_lily", "bm_daniel", "bm_fable",
-] as const;
-
-/** The voice to speak with. An unknown name is refused before the model is downloaded or loaded. */
-function resolveKokoroVoice(voice: string = KOKORO_DEFAULT_VOICE): string {
+/** The voice to speak with. An unknown name is refused before anything is downloaded or loaded. */
+function resolveKokoroVoice(voice: string = KOKORO_DEFAULT_VOICE): KokoroVoice {
   const known = KOKORO_VOICES.find((name) => name === voice.trim().toLowerCase());
   if (known) return known;
   throw new ProviderError({
@@ -41,284 +30,36 @@ function resolveKokoroVoice(voice: string = KOKORO_DEFAULT_VOICE): string {
   });
 }
 
-/**
- * Default model id on the Hugging Face Hub. Pinned to the ONNX community
- * mirror so the model can be loaded via `@huggingface/transformers` without
- * any auth.
- */
-export const KOKORO_MODEL_ID = defaultModel("kokoro", "speech").id;
+let enginePromise: Promise<KokoroEngine> | undefined;
+let engineForTests: KokoroEngine | undefined;
+/** Narrations made at the same time share one download. */
+let preparing: Promise<unknown> = Promise.resolve();
 
-/**
- * Subset of the `@huggingface/transformers` progress callback shape we surface.
- * We accept the upstream union but normalise to this minimal record.
- */
-export interface KokoroLoadEvent {
-  /** Stage label from upstream (e.g. `"download"`, `"progress"`, `"done"`). */
-  status: string;
-  /** Model file name being processed (when applicable). */
-  file?: string;
-  /** Progress percentage 0-100 (when applicable). */
-  progress?: number;
-  /** Bytes loaded so far. */
-  loaded?: number;
-  /** Total bytes. */
-  total?: number;
+/** Test-only: use a stand-in, so no model is downloaded or loaded. */
+export function __setKokoroEngineForTests(engine: KokoroEngine | undefined): void {
+  engineForTests = engine;
 }
 
-/**
- * `generate()` silently truncates its input at about 510 tokens (roughly 25
- * seconds of speech), so long narration is synthesised in sentence-sized
- * chunks and joined. kokoro-js's own `stream()` is not used: given a string,
- * it never closes its sentence splitter, so the iterator never finishes.
- */
-export const KOKORO_MAX_CHUNK_CHARS = 300;
-
-/** Kokoro-sized chunks of whole sentences; see {@link splitSpeechText}. */
-export function splitForKokoro(text: string, maxChars = KOKORO_MAX_CHUNK_CHARS): string[] {
-  return splitSpeechText(text, maxChars);
-}
-
-/**
- * Where the kokoro-js import came from. The `device` is "cpu" for every
- * source: npm/workspace installs execute on onnxruntime-node (native, in a
- * child process), and the extension-bundled runtime's patched transformers
- * build maps the same "cpu" device onto onnxruntime-web's WASM engine.
- */
-interface KokoroRuntime {
-  factory: KokoroFactory;
-  device: "cpu" | "wasm";
-}
-
-let modelPromise: Promise<KokoroModel> | null = null;
-let factoryOverride: KokoroFactory | null = null;
-
-/**
- * Test-only hook to inject a mock factory. Production code never calls this.
- */
-export function __setKokoroFactoryForTests(factory: KokoroFactory | null): void {
-  factoryOverride = factory;
-  modelPromise = null;
-}
-
-async function loadKokoroRuntime(): Promise<KokoroRuntime> {
-  if (factoryOverride) return { factory: factoryOverride, device: "cpu" };
-  // Nothing of the heavy `kokoro-js` graph (transformers.js + onnxruntime-node,
-  // ~150MB combined) is touched before the first `synthesize`.
-  try {
-    const entry = pathToFileURL(createRequire(import.meta.url).resolve("kokoro-js")).href;
-    return { factory: await openNativeKokoro(entry), device: "cpu" };
-  } catch (err) {
-    const workspace = await loadKokoroFromWorkspace(process.cwd(), openNativeKokoro).catch(() => null);
-    if (workspace) return { factory: workspace, device: "cpu" };
-    const bundled = await loadBundledKokoroRuntime();
-    if (bundled) return bundled;
-    throw mapKokoroImportError(err);
-  }
-}
-
-/**
- * Load a kokoro-js that runs on onnxruntime-node, in a child process (see
- * local-model/model-host.ts). Under Electron (the Claude Desktop extension host)
- * `process.execPath` is the app itself and not a Node to spawn, so there it
- * loads in this process.
- */
-function openNativeKokoro(entryUrl: string): Promise<KokoroFactory> {
-  if (process.versions.electron) return importKokoro(entryUrl);
-  return openKokoroProcess(entryUrl, () => {
-    // The model died with its process; the next call loads a new one.
-    modelPromise = null;
-  });
-}
-
-async function importKokoro(entryUrl: string): Promise<KokoroFactory> {
-  const mod = (await import(entryUrl)) as { KokoroTTS?: KokoroFactory };
-  if (!mod.KokoroTTS) throw new Error(`${entryUrl} has no KokoroTTS export`);
-  return mod.KokoroTTS;
-}
-
-/**
- * The bare specifier resolves relative to the bundle file, which works for
- * npm installs (kokoro-js sits in the adjacent node_modules) but not for
- * self-contained installs like the Claude Desktop MCPB extension, where the
- * bundle lives alone in the extension directory. There a developer can still
- * install kokoro-js into their workspace folder, so retry from
- * `<cwd>/node_modules/kokoro-js` using its package.json entry point.
- *
- * Exported for tests — the primary bare-specifier import always succeeds in
- * the repo (kokoro-js is installed), so the fallback is exercised directly.
- */
-export async function loadKokoroFromWorkspace(
-  baseDir = process.cwd(),
-  open: (entryUrl: string) => Promise<KokoroFactory> = importKokoro
-): Promise<KokoroFactory | null> {
-  try {
-    const { readFile } = await import("node:fs/promises");
-    const { join, resolve } = await import("node:path");
-    const pkgDir = resolve(baseDir, "node_modules", "kokoro-js");
-    const pkg = JSON.parse(await readFile(join(pkgDir, "package.json"), "utf-8")) as {
-      exports?: { node?: { import?: string }; default?: string };
-      module?: string;
-      main?: string;
-    };
-    const entry =
-      pkg.exports?.node?.import ?? pkg.exports?.default ?? pkg.module ?? pkg.main;
-    if (!entry) return null;
-    return await open(pathToFileURL(join(pkgDir, entry)).href);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Self-contained runtime shipped inside the Claude Desktop extension:
- * `VIBE_KOKORO_RUNTIME` (set by the MCPB manifest to a directory inside the
- * extension install) contains a pruned `node_modules` tree where
- * `@huggingface/transformers` resolves to its web build (patched at bundle
- * time to back the "cpu" device with onnxruntime-web's WASM engine) — no
- * onnxruntime-node, no sharp, so it loads on any machine with no npm step.
- *
- * Before importing kokoro-js we point the transformers runtime at:
- *   - `wasmPaths`: the bundled onnxruntime-web `dist/` (the web build's
- *     default is a CDN URL, which Node's ESM loader rejects)
- *   - a filesystem `customCache` under `~/.cache/vibeframe/models` — the
- *     web build has no FS cache, and the extension's own directory is
- *     replaced on every update, so the model cache must live per-user.
- *     Verified: first call downloads ~88MB once; later processes load in
- *     under a second.
- *
- * Exported for tests and the build-time smoke check.
- */
-export async function loadBundledKokoroRuntime(
-  runtimeDir = process.env.VIBE_KOKORO_RUNTIME
-): Promise<KokoroRuntime | null> {
-  const base = runtimeDir?.trim();
-  if (!base) return null;
-  try {
-    const { readFile, writeFile, mkdir } = await import("node:fs/promises");
-    const { join, resolve } = await import("node:path");
-
-    const transformersDir = resolve(base, "node_modules", "@huggingface", "transformers");
-    const ortDistDir = resolve(base, "node_modules", "onnxruntime-web", "dist");
-    // Same file URL kokoro-js's bare import resolves to (its package.json
-    // exports were rewritten at bundle time), so this is the same module
-    // instance — env settings here apply to kokoro's inference calls.
-    const transformers = (await import(
-      pathToFileURL(join(transformersDir, "dist", "transformers.web.js")).href
-    )) as {
-      env: {
-        allowLocalModels?: boolean;
-        useCustomCache?: boolean;
-        customCache?: {
-          match(key: unknown): Promise<Response | undefined>;
-          put(key: unknown, response: Response): Promise<void>;
-        } | null;
-        backends: { onnx: { wasm: { wasmPaths?: string } } };
-      };
-    };
-
-    const cacheRoot = modelRoot();
-    transformers.env.allowLocalModels = false;
-    transformers.env.useCustomCache = true;
-    transformers.env.customCache = {
-      async match(key: unknown): Promise<Response | undefined> {
-        try {
-          return new Response(await readFile(join(cacheRoot, encodeURIComponent(String(key)))));
-        } catch {
-          return undefined;
-        }
-      },
-      async put(key: unknown, response: Response): Promise<void> {
-        try {
-          const buf = Buffer.from(await response.arrayBuffer());
-          await mkdir(cacheRoot, { recursive: true });
-          await writeFile(join(cacheRoot, encodeURIComponent(String(key))), buf);
-        } catch {
-          // Cache writes are best-effort — synthesis still works, the next
-          // process just downloads again.
-        }
-      },
-    };
-    transformers.env.backends.onnx.wasm.wasmPaths = pathToFileURL(ortDistDir + "/").href;
-
-    const factory = await loadKokoroFromWorkspace(base);
-    if (!factory) return null;
-    // "cpu" is correct here: in the patched web build the cpu device maps
-    // to onnxruntime-web's node entry, which executes via WASM. The build
-    // rejects device:"wasm" under Node.
-    return { factory, device: "cpu" };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * kokoro-js ships as an optionalDependency (its native graph can fail to
- * install on some platforms). Translate the raw module-resolution error into
- * an actionable message instead of a bare ERR_MODULE_NOT_FOUND.
- */
-export function mapKokoroImportError(err: unknown): Error {
-  const code =
-    err instanceof Error && "code" in err
-      ? (err as NodeJS.ErrnoException).code
-      : undefined;
-  if (code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") {
-    return new Error(
-      "Local Kokoro TTS is unavailable: kokoro-js could not be loaded from the npm " +
-        "install, the workspace node_modules, or the bundled extension runtime. " +
-        "Set GOOGLE_API_KEY or ELEVENLABS_API_KEY to use a cloud voice instead " +
-        "(ttsProvider: gemini / elevenlabs), or install the engine locally with " +
-        "`npm i kokoro-js` in your workspace folder."
-    );
-  }
-  return err instanceof Error ? err : new Error(String(err));
-}
-
-function loadModel(progress?: (event: KokoroLoadEvent) => void): Promise<KokoroModel> {
-  if (modelPromise) return modelPromise;
-  modelPromise = (async () => {
-    const runtime = await loadKokoroRuntime();
-    const override = process.env.VIBE_ONNX_DEVICE;
-    const device = override === "cpu" || override === "wasm" ? override : runtime.device;
-    return runtime.factory.from_pretrained(KOKORO_MODEL_ID, {
-      dtype: "q8",
-      device,
-      progress_callback: progress
-        ? (raw: unknown) => progress(normaliseEvent(raw))
-        : undefined,
+function loadEngine(voice: KokoroVoice, onDownload?: (event: ModelDownloadEvent) => void): Promise<KokoroEngine> {
+  if (engineForTests) return Promise.resolve(engineForTests);
+  const engine = preparing.then(async () => {
+    await ensureModelFiles(kokoroModel(voice), onDownload);
+    enginePromise ??= openKokoroEngine(() => {
+      // The model died with its process; the next call loads a new one.
+      enginePromise = undefined;
     });
-  })().catch((err) => {
-    // Reset cache on failure so the next attempt can retry.
-    modelPromise = null;
-    throw err;
+    return enginePromise.catch((error: unknown) => {
+      enginePromise = undefined;
+      throw error;
+    });
   });
-  return modelPromise;
-}
-
-function normaliseEvent(raw: unknown): KokoroLoadEvent {
-  const r = (raw ?? {}) as Record<string, unknown>;
-  return {
-    status: typeof r.status === "string" ? r.status : "unknown",
-    file: typeof r.file === "string" ? r.file : undefined,
-    progress: typeof r.progress === "number" ? r.progress : undefined,
-    loaded: typeof r.loaded === "number" ? r.loaded : undefined,
-    total: typeof r.total === "number" ? r.total : undefined,
-  };
+  preparing = engine.catch(() => {});
+  return engine;
 }
 
 /**
- * Local TTS provider backed by Kokoro-82M (Apache 2.0). Runs the model via
- * `@huggingface/transformers` — onnxruntime-node (native CPU) for npm and
- * workspace installs, or the bundled WASM backend inside the Claude Desktop
- * extension. No API keys required.
- *
- * Cold start downloads a ~90MB quantized model on the first call (cache
- * location depends on the runtime — transformers' default for installs,
- * `~/.cache/vibeframe/models` for the bundled extension runtime).
- * Subsequent calls reuse a module-scope singleton and add only ~1-2s of
- * inference per scene (longer on the WASM backend).
- *
- * Implements the same `SpeechGenerator` contract as ElevenLabs and Gemini TTS,
- * so callers pick a provider without per-callsite branches.
+ * Local text-to-speech with Kokoro-82M (Apache 2.0): no key and no cost. The
+ * first call downloads about 93 MB, and every new voice 0.5 MB.
  */
 export class KokoroProvider implements AIProvider, SpeechGenerator {
   id = "kokoro";
@@ -330,51 +71,43 @@ export class KokoroProvider implements AIProvider, SpeechGenerator {
   isAvailable = true;
 
   async initialize(_config: ProviderConfig): Promise<void> {
-    // No configuration needed — model + cache live on disk.
+    // No configuration needed - the model lives on disk.
   }
 
   isConfigured(): boolean {
     return true;
   }
 
-  // ── SpeechGenerator ───────────────────────────────────────────────────
-
-  /** Local synthesis; failures (model download, runtime) read as provider errors. */
   async synthesize(request: SpeechRequest, options: SpeechSynthesisOptions = {}): Promise<SpeechResult> {
     const text = request.text;
     if (!text || !text.trim()) {
       throw new ProviderError({ kind: "invalid-request", provider: this.speechProvider, message: "Empty text" });
     }
-    const modelId = resolveCatalogModel(this.speechProvider, "speech", request.model).id;
+    const model = resolveCatalogModel(this.speechProvider, "speech", request.model).id;
     const voice = resolveKokoroVoice(request.voice);
     try {
-      const model = await loadModel(options.onProgress);
-      const voiceOptions = { voice, speed: request.speed ?? 1 };
-      const chunks = splitForKokoro(text);
-      let buffer: Buffer;
-      if (chunks.length === 1) {
-        buffer = Buffer.from((await model.generate(chunks[0], voiceOptions)).toWav());
-      } else {
-        const parts: Float32Array[] = [];
-        let sampleRate = 24000;
-        for (const chunk of chunks) {
-          const audio = await model.generate(chunk, voiceOptions);
-          if (!audio.audio) throw new Error("Kokoro returned no raw samples to join");
-          parts.push(audio.audio);
-          sampleRate = audio.sampling_rate ?? sampleRate;
-        }
-        const samples = new Float32Array(parts.reduce((n, part) => n + part.length, 0));
-        let offset = 0;
-        for (const part of parts) {
-          samples.set(part, offset);
-          offset += part.length;
-        }
-        buffer = encodeFloatWav(samples, sampleRate);
+      const engine = await loadEngine(voice, options.onDownload);
+      const parts: Float32Array[] = [];
+      for (const chunk of splitSpeechText(text, KOKORO_MAX_CHUNK_CHARS)) {
+        parts.push(await engine.speak(chunk, voice, request.speed ?? 1));
+      }
+      const samples = new Float32Array(parts.reduce((length, part) => length + part.length, 0));
+      let offset = 0;
+      for (const part of parts) {
+        samples.set(part, offset);
+        offset += part.length;
       }
       // Local and free; recorded so a narration reports a priced $0, not an unknown.
-      recordUsage({ provider: this.speechProvider, kind: "speech", model: modelId, amount: { unit: "characters", count: text.length } });
-      return { bytes: new Uint8Array(buffer), mimeType: "audio/wav", extension: "wav", model: modelId, characters: text.length };
+      recordUsage({ provider: this.speechProvider, kind: "speech", model, amount: { unit: "characters", count: text.length } });
+      return {
+        bytes: new Uint8Array(encodeFloatWav(samples, KOKORO_SAMPLE_RATE)),
+        mimeType: "audio/wav",
+        extension: "wav",
+        model,
+        characters: text.length,
+      };
     } catch (error) {
+      if (isProviderError(error)) throw error;
       throw new ProviderError({
         kind: "provider",
         provider: this.speechProvider,
