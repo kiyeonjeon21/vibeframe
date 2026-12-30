@@ -9,10 +9,9 @@
  * pre-HN fresh-machine smoke.
  *
  * Switching to a single esbuild bundle inlines every workspace dep into
- * `dist/index.js` so the published package is self-contained. Native deps
- * (kokoro-js + transformers.js + onnxruntime-node + sharp) and the heavy
- * Hyperframes producer are externals: their `.node` prebuilts can't be
- * bundled, and they pull their own peer / npm tree on install.
+ * `dist/index.js` so the published package is self-contained. The
+ * heavy Hyperframes producer stays external, and so do transformers.js and
+ * phonemizer (local speech and transcription), which are found at run time.
  */
 
 import { execFileSync } from "node:child_process";
@@ -22,12 +21,6 @@ import { build } from "esbuild";
 rmSync("dist", { recursive: true, force: true });
 
 const external = [
-  // Native bindings — `.node` prebuilts can't be bundled by esbuild.
-  "kokoro-js",
-  "@huggingface/transformers",
-  "onnxruntime-node",
-  "onnxruntime-node/*",
-  "sharp",
   // Hyperframes producer pulls Chrome via Puppeteer + native FFmpeg — too
   // big and platform-specific to bundle. Stays a runtime dep.
   "@hyperframes/producer",

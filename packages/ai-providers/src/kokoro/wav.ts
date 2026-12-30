@@ -1,4 +1,4 @@
-/** Encode mono float samples as a 32-bit float WAV, the format kokoro-js writes. */
+/** Encode mono float samples as a 32-bit float WAV. */
 export function encodeFloatWav(samples: Float32Array, sampleRate: number): Buffer {
   const dataBytes = samples.length * 4;
   const buffer = Buffer.alloc(44 + dataBytes);

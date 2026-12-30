@@ -81,7 +81,7 @@ describe("executeProjectList", () => {
     await mkdir(join(workspace, "_archive", "old-one"), { recursive: true });
     await writeFile(join(workspace, "_archive", "old-one", "STORYBOARD.md"), STORYBOARD);
     await mkdir(join(workspace, ".hidden"), { recursive: true });
-    await mkdir(join(workspace, "node_modules", "kokoro-js"), { recursive: true });
+    await mkdir(join(workspace, "node_modules", "phonemizer"), { recursive: true });
     await mkdir(join(workspace, "random-dir"), { recursive: true });
     await writeFile(join(workspace, "stray-file.txt"), "x");
 

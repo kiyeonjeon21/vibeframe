@@ -102,11 +102,7 @@ export {
   KokoroProvider,
   kokoroProvider,
   KOKORO_DEFAULT_VOICE,
-  KOKORO_MODEL_ID,
-  loadKokoroFromWorkspace,
-  loadBundledKokoroRuntime,
 } from "./kokoro/index.js";
-export type { KokoroLoadEvent } from "./kokoro/index.js";
 export {
   OPENAI_IMAGE_DEFAULT_MODEL,
   OpenAIImageProvider,

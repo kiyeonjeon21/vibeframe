@@ -177,8 +177,8 @@ async function smokePackedMcpServer(pkgDir: string): Promise<void> {
     const runCwd = join(tmp, "run");
     await mkdir(runCwd, { recursive: true });
     // npm exec installs the tarball (plus dependencies) before the server
-    // can answer. kokoro-js is an optionalDependency dragging a ~300MB
-    // native graph — omit optionals here both to keep the smoke fast and to
+    // can answer. transformers.js is an optionalDependency dragging a ~300MB
+    // native graph - omit optionals here both to keep the smoke fast and to
     // prove the server boots without them; give the install headroom anyway.
     await smokeMcpCommand(
       "packed mcp server",

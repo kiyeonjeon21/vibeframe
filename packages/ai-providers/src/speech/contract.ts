@@ -7,6 +7,8 @@
  * extension without knowing the provider.
  */
 
+import type { ModelDownloadEvent } from "../local-model/model-files.js";
+
 export interface SpeechRequest {
   text: string;
   /** Provider-specific voice: an ElevenLabs name or ID, a Gemini voice, a Kokoro voice ID. */
@@ -30,8 +32,8 @@ export interface SpeechResult {
 }
 
 export interface SpeechSynthesisOptions {
-  /** Progress while a local model loads (Kokoro's first call downloads it). */
-  onProgress?: (event: { status: string; file?: string; progress?: number }) => void;
+  /** A provider that runs on this computer reports the first-use download of its model. */
+  onDownload?: (event: ModelDownloadEvent) => void;
 }
 
 export interface SpeechGenerator {

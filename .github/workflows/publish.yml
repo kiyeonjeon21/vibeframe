@@ -13,11 +13,11 @@ on:
         type: boolean
         default: false
 
-# onnxruntime-node (kokoro-js -> @huggingface/transformers) downloads optional
+# onnxruntime-node (@huggingface/transformers) downloads optional
 # CUDA binaries from GitHub on Linux x64 during postinstall. We only use its
 # bundled CPU binaries, and that download failing (404) breaks the install.
 env:
-  ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+  ONNXRUNTIME_NODE_INSTALL: skip
 
 jobs:
   # Runs no repository code and restores no cache, so the other jobs can trust

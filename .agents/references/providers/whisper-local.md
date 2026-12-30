@@ -1,6 +1,6 @@
 ---
 provider: whisper-local
-checked: 2026-12-29
+checked: 2026-12-30
 env: [VIBEFRAME_MODEL_DIR, VIBE_NO_MODEL_DOWNLOAD, VIBE_KOKORO_RUNTIME]
 models_endpoint: none
 models_in_use:
@@ -27,29 +27,39 @@ The `_timestamped` exports carry the `alignment_heads` that word timestamps need
 
 Local library, no HTTP API.
 
-- Load: `pipeline("automatic-speech-recognition", <directory>, {dtype: "q8", device: "cpu"})` from the files we downloaded; the library's own downloads are off.
-- Transcribe: `asr(samples, {language, task: "transcribe", return_timestamps: "word"})` with 16 kHz mono samples returns `{chunks: [{text, timestamp: [start, end]}]}`; the last end can be `null`.
+- Load: `pipeline("automatic-speech-recognition", <directory>, {dtype: "q8"})` from the files we downloaded; the library's own downloads are off.
+- Transcribe: `asr(samples, {language, task: "transcribe", return_timestamps: "word", max_new_tokens: 444})` with 16 kHz mono samples returns `{chunks: [{text, timestamp: [start, end]}]}`; the last end can be `null`.
 - Language and no-speech: one call of `asr.model` with only the start token, read from the logits (probe).
 
 ## Runtime
 
-- transformers.js 3.8.1, the copy `kokoro-js` depends on, so there is no extra package.
-- It runs in a child process, because onnxruntime-node aborts a process that calls `process.exit()` (`kokoro.md`).
-  Under Electron, and so in the Claude Desktop extension, there is no Node to spawn, so it runs on WASM in a worker thread, which keeps the MCP server responsive.
-- Either one ends after 60 seconds without work, to give its memory (about 2 GB at peak) back.
+- transformers.js 4.3.2, pinned exactly and shared with Kokoro.
+- It runs in a child process, which gives its memory back when it ends.
+  In the Claude Desktop extension it runs on WASM in a worker thread, which keeps the MCP server responsive: WASM starts threads of its own, which fails in a child whose code is a string, and under Electron there is no Node to spawn.
+- Either one ends after 60 seconds without work, to give its memory (about 2.4 GB at peak) back.
 
 ## Measured
 
-Apple M4, `q8`, `device: "cpu"`, synthesized speech with known word times (probe, 2026-12-29).
+Apple M4, `q8`, synthesized speech with known word times (probe; small on 2026-12-30, base on 2026-12-29).
 
 | | small | base |
 |---|---|---|
 | Character errors, English | 0-0.6% | 0.3-0.9% |
 | Character errors, Korean | 3-5% | 8-10.5% |
 | Word start error, median, speech without pauses | 55-116 ms | 93-134 ms |
-| Sentence start error, median, after moving starts to the sound | 3-5 ms | 3-5 ms |
-| Speed | 6-10x real time | 12-21x real time |
-| Peak memory | 2.1 GB | 1.5 GB |
+| Sentence start error, median, after moving starts to the sound | 3-6 ms | 3-5 ms |
+| Speed | 4-8x real time | 12-21x real time |
+| Peak memory | 2.4 GB | 1.5 GB |
+
+## Corrections to transformers.js 4.3.2
+
+`whisper-engine.ts` patches three things, all measured. Check each one again before changing the version.
+
+- **Every word gets the time of the next one**, because one row too many of the attention is skipped.
+  A fix is open upstream (https://github.com/huggingface/transformers.js/pull/1809).
+  With the correction, starts are within 20 ms of those of 3.8.1.
+- The language is cut off the output, so Japanese, Chinese and Thai sentences come back as one word.
+- Without `max_new_tokens` it starts over behind the last word, on the padding.
 
 ## Gotchas
 
@@ -61,14 +71,15 @@ Apple M4, `q8`, `device: "cpu"`, synthesized speech with known word times (probe
 - It hears 30 seconds at a time.
   Longer audio is cut at the quietest moment between 14 and 28 seconds; the library's own overlapping chunks were not better (probe).
 - It starts many words inside the pause before them, so starts move forward to where the sound begins.
-- **Sentences repeated word for word lose words**, also in short parts (120-132 of 182 words kept, probe).
+- Sentences repeated word for word used to lose words.
+  Since 4.x the model also writes time tokens, and keeps them: 143 of 143 words, against 78 with 3.8.1 (probe).
 - Sounds come back as tags such as `[BLANK_AUDIO]` or `(wind blowing)`, sometimes split over several words; they are dropped.
 - Fillers are kept, but spelled freely (`Um,`, `Umm,`, and `ah` for "uh"), which matters to `edit jump-cut`.
 
 ## In our code
 
 - `packages/ai-providers/src/whisper/LocalWhisperTranscriber.ts`: the transcription contract, and the corrections above.
-- `packages/ai-providers/src/whisper/whisper-engine.ts`: the child's program, and where transformers.js is found.
+- `packages/ai-providers/src/whisper/whisper-engine.ts`: the child's program and the corrections to the library.
 - `packages/ai-providers/src/whisper/speech-audio.ts`: FFmpeg decoding, cutting, and moving starts.
 - `packages/ai-providers/src/whisper/whisper-model.ts`: the pinned revision, sizes and SHA-256 of every file.
 - `packages/ai-providers/src/local-model/model-files.ts`: the checked first-use download.
@@ -77,13 +88,13 @@ Apple M4, `q8`, `device: "cpu"`, synthesized speech with known word times (probe
 ## Recommended changes
 
 1. Check onnx-community for a newer timestamped export at the next review, and measure it with the same files before changing the pinned revision.
-2. Report repeated sentences that lose words, if a check for them can be made reliable.
+2. Drop the time correction when the upstream fix is released, and measure again.
 
 ## Sources
 
-All opened 2026-12-29.
+Opened 2026-12-29 and 2026-12-30.
 
 - https://huggingface.co/onnx-community/whisper-small_timestamped (file list, sizes and hashes, probe)
 - https://huggingface.co/openai/whisper-small (model card)
-- `@huggingface/transformers` 3.8.1 from `node_modules` (installed package)
+- `@huggingface/transformers` 3.8.1 and 4.3.2 from `node_modules` (installed packages)
 - Local benchmark with the approved model files in a scratch directory (probe)

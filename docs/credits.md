@@ -53,8 +53,8 @@ notes.
 - Google Gemini (text, Nano Banana images, Gemini Omni video)
 - xAI Grok / Grok Imagine
 - ElevenLabs (TTS, sound effects, voice clone, audio isolation)
-- Kokoro-82M via [`kokoro-js`](https://www.npmjs.com/package/kokoro-js)
-  (Apache 2.0; local TTS fallback)
+- Kokoro-82M (hexgrad, Apache 2.0) in the [ONNX export](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), run by transformers.js (local TTS fallback).
+  The text processing is ported from [kokoro.js](https://github.com/hexgrad/kokoro/tree/main/kokoro.js) (Apache 2.0), and the phonemes come from eSpeak NG via [`phonemizer`](https://www.npmjs.com/package/phonemizer)
 - Whisper small (OpenAI, Apache 2.0) in the [ONNX export](https://huggingface.co/onnx-community/whisper-small_timestamped) with word timestamps, run by transformers.js
   (local transcription fallback)
 - fal.ai (Seedance video models)

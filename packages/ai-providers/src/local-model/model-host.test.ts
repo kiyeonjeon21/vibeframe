@@ -1,14 +1,12 @@
-/** Real child processes and worker threads. What happens to the parent's exit code is covered by kokoro-process.test.ts. */
+/** Real child processes and worker threads. What happens to the parent's exit code is covered by model-process.test.ts. */
 
 import { describe, expect, it, vi } from "vitest";
 
 import { openModelProcess, openModelWorker } from "./model-host.js";
 
 const PROGRAM = `
-let count = 0;
-export default (progress) => ({
+export default () => ({
   async add({ samples }) {
-    progress({ at: ++count });
     return samples.map((x) => x + 1);
   },
   async fail() {
@@ -25,12 +23,9 @@ describe.each([
   ["openModelProcess", openModelProcess],
   ["openModelWorker", openModelWorker],
 ])("%s", (_name, open) => {
-  it("answers calls, passes progress on, and keeps error codes", async () => {
+  it("answers calls and keeps error codes", async () => {
     const host = open(PROGRAM, { label: "Test", onClosed: () => {} });
-    host.onProgress = vi.fn();
-
     expect(await host.call("add", { samples: Float32Array.from([1, 2]) })).toEqual(Float32Array.from([2, 3]));
-    expect(host.onProgress).toHaveBeenCalledWith({ at: 1 });
     await expect(host.call("fail", {})).rejects.toMatchObject({ message: "nope", code: "E_NOPE" });
     host.close(new Error("done"));
     await expect(host.call("add", {})).rejects.toThrow("done");

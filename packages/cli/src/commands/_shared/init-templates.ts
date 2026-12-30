@@ -370,7 +370,7 @@ export function renderEnvExample(opts: EnvExampleOptions = {}): string {
     opts.withLocalFallbackHeader === false
       ? ""
       : `# ── Local fallbacks (no key needed) ─────────────────────────────────────
-# Kokoro TTS (local, ~330MB on first call)  →  works without ELEVENLABS_API_KEY
+# Kokoro TTS (local, 93 MB on first call)  →  works without ELEVENLABS_API_KEY
 # FFmpeg silence-cut / fade / noise-reduce  →  works with no AI keys at all
 # Run \`vibe doctor\` to see what's currently detected.
 
