@@ -332,8 +332,11 @@ export class ElevenLabsProvider implements AIProvider, SpeechGenerator {
     }
 
     try {
+      // Always named: the API's own default is a model that gets shut down.
+      const model = resolveCatalogModel(this.speechProvider, "sound-effect").id;
       const body: Record<string, unknown> = {
         text: prompt,
+        model_id: model,
         prompt_influence: options.promptInfluence ?? 0.3,
       };
 
@@ -356,7 +359,7 @@ export class ElevenLabsProvider implements AIProvider, SpeechGenerator {
 
       const arrayBuffer = await response.arrayBuffer();
       const audioBuffer = Buffer.from(arrayBuffer);
-      this.recordAudioOut("sound-effect", defaultModel(this.speechProvider, "sound-effect").id, duration, audioBuffer);
+      this.recordAudioOut("sound-effect", model, duration, audioBuffer);
 
       return {
         success: true,

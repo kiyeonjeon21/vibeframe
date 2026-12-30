@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -72,6 +72,34 @@ describe("createBuildPlan", () => {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+  });
+
+  describe("--image-model", () => {
+    const planWith = async (imageModel: string) =>
+      createBuildPlan({ projectDir: await makeProject(), stage: "assets", skipNarration: true, imageProvider: "openai", imageModel });
+    afterEach(() => vi.useRealTimers());
+
+    it("refuses a name the provider does not have, and lists the ones it has", async () => {
+      const plan = await planWith("nope");
+      expect(plan.status).toBe("invalid");
+      expect(plan.validation.issues).toContainEqual(
+        expect.objectContaining({ code: "INVALID_IMAGE_MODEL", message: expect.stringMatching(/"nope" is not an image model of openai\. Use one of: 2\.5 \(default\)/) })
+      );
+    });
+
+    it("warns before a model's shutdown date and refuses it afterwards", async () => {
+      vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-02-09T12:00:00Z") });
+      const before = await planWith("2");
+      expect(before.status).toBe("ready");
+      expect(before.warnings).toContainEqual(expect.stringContaining("shuts down on 2027-02-10"));
+
+      vi.setSystemTime(new Date("2027-02-10T00:00:00Z"));
+      const after = await planWith("2");
+      expect(after.status).toBe("invalid");
+      expect(after.validation.issues).toContainEqual(
+        expect.objectContaining({ code: "INVALID_IMAGE_MODEL", message: expect.stringContaining("--model 2.6") })
+      );
+    });
   });
 
   it("rounds the total up to whole cents, so a cap it passes covers every reservation", async () => {

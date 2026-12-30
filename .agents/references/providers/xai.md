@@ -82,7 +82,7 @@ Prices are per 1M tokens (input / cached input / output) below the 200k-prompt l
 - `packages/ai-providers/src/grok/GrokProvider.ts:292-305` - video body; hardcodes `grok-imagine-video`, never sends `resolution` or `generate_audio`.
 - `packages/ai-providers/src/grok/GrokProvider.ts:370-374` - status map lacks `failed`.
 - `packages/ai-providers/src/grok/GrokProvider.ts` - no `cancelVideoJob`; xAI documents no cancel endpoint.
-- `packages/cli/src/commands/ai-image.ts:148-158` - MCP Grok image path reuses `OpenAIImageProvider` with no `model`, so it sends `gpt-image-2` (`OpenAIImageProvider.ts:78`) to xAI.
+- `packages/cli/src/commands/ai-image.ts` - CLI and MCP Grok images both go through `createImageGenerator("grok")`.
 - `packages/cli/src/commands/generate/image.ts:421-455` - CLI Grok image path and its aspect-ratio allowlist.
 - `packages/cli/src/commands/edit-cmd.ts:771-773` - Grok image edit.
 - `packages/cli/src/commands/ai-video.ts:308-345` and `:480-488` - Grok video generate and status.
@@ -95,7 +95,7 @@ Prices are per 1M tokens (input / cached input / output) below the 200k-prompt l
 
 1. Fix the Grok video status map: treat `failed` as terminal and surface `error.message`, so failed jobs stop polling.
 2. Dropped: the agent adapter, the only Grok LLM caller, was removed in 0.116.0.
-3. Fix `ai-image.ts` Grok path to call `GrokProvider.generateImage` (or pass a Grok model) instead of sending `gpt-image-2` to xAI.
+3. Done: `ai-image.ts` opens Grok through the image registry.
 4. Drop `grok-imagine-image-pro` from `GrokModel`; offer `grok-imagine-image-2.0` with an explicit `quality` before the 2026-11-02 retirement.
 5. Send `resolution` (at least 720p) and forward `generate_audio`, and let callers pick `grok-imagine-video-1.5` / `-1.5-lite`.
 6. Update price comments and MODELS.md (video is $0.05/s, not $0.07/s). Done 2026-11-06: `getVideoJob` reads `usage.cost_in_usd_ticks` on a finished job (`VideoJobState.usage`, unit `usd`), and the CLI meters it once as the job's real cost.

@@ -33,6 +33,7 @@ import { BUILD_VIDEO_PROVIDERS } from "../../commands/_shared/build-video-provid
 import { ttsProviderSchema } from "../_shared/tts-schema.js";
 import { BEAT_SELECTION_HELP } from "../../commands/_shared/beat-selection.js";
 import { FORCEABLE_ASSETS } from "../../commands/_shared/build-force.js";
+import { imageModelChoices } from "../../utils/model-lifecycle.js";
 
 const SCENE_PRESETS = [
   "simple",
@@ -642,7 +643,7 @@ const sceneBuildSchema = z.object({
     .string()
     .optional()
     .describe(
-      "Image model for keyframes/backdrops/character sheets (gemini: flash|lite|pro, openai: gpt-image-2.5-sunburst|gpt-image-2.5-flare|gpt-image-2). Provider default when omitted."
+      `Image model for keyframes/backdrops/character sheets (gemini: ${imageModelChoices("gemini")}; openai: ${imageModelChoices("openai")}).`
     ),
   imageSize: z
     .enum(["1024x1024", "1536x1024", "1024x1536"])

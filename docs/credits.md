@@ -49,7 +49,7 @@ SDK source. See [the models page](models.md) for the full list and per-provider
 notes.
 
 - Anthropic Claude (Opus / Sonnet / Haiku families)
-- OpenAI (GPT, gpt-image-2)
+- OpenAI (GPT, GPT Image)
 - Google Gemini (text, Nano Banana images, Gemini Omni video)
 - xAI Grok / Grok Imagine
 - ElevenLabs (TTS, sound effects, voice clone, audio isolation)
@@ -92,7 +92,7 @@ above):
 - The YAML pipeline DSL (`vibe run pipeline.yaml`) — `--dry-run` cost
   preview, `--resume` checkpoints, `$step.output` references, budget
   ceilings.
-- Provider routing + auto-fallback (Kokoro local fallback for TTS, gpt-image-2
+- Provider routing + auto-fallback (Kokoro local fallback for TTS, GPT Image
   for image, fal.ai Seedance for video).
 - 81 CLI commands across the generate / edit / inspect / audio / remix /
   detect / take / storyboard / scene groups and the project commands.

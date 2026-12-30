@@ -265,7 +265,7 @@ Cost tier: `very-high`
 - `tts` _(string)_ - TTS provider: auto|elevenlabs|gemini|kokoro
 - `voice` _(string)_ - Voice id
 - `imageProvider` _(string)_ - Image provider: openai|gemini|grok
-- `imageModel` _(string)_ - Image model for keyframes/backdrops/character sheets (gemini: flash|lite|pro, openai: gpt-image-2.5-sunburst|gpt-image-2.5-flare|gpt-image-2). Provider default when omitted.
+- `imageModel` _(string)_ - Image model for keyframes/backdrops/character sheets (gemini: 3, flash (default), lite, pro; openai: 2.5 (default), flare, 2.6, 2.6-flare).
 - `videoProvider` _(string)_ - Video provider: seedance|grok|kling|runway|omni
 - `tier` _(string)_ - Video tier from build.video in vibe.config.json: draft|final
 - `videoModel` _(string)_ - Video model for every beat (catalog ID or alias, e.g. lite); a beat's videoModel cue wins

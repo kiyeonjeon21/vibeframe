@@ -35,6 +35,8 @@ import {
 import {
   SPEECH_GENERATOR_PROVIDERS,
   estimateSeedanceVideoCostUsd,
+  findModel,
+  modelLifecycle,
   resolveSeedanceVariant,
   speechAudioExtension,
   type SpeechGeneratorProvider,
@@ -48,6 +50,7 @@ import {
   type AssetFreshness,
 } from "./build-asset-metadata.js";
 import { augmentBackdropPrompt } from "./build-backdrop-prompt.js";
+import { imageModelChoices } from "../../utils/model-lifecycle.js";
 import { resolveSttProvider } from "./transcription.js";
 import { TTS_PROVIDER_KEYS, asTtsProviderName, pickTtsProvider, unknownTtsProviderMessage } from "./tts-providers.js";
 import {
@@ -750,6 +753,15 @@ export async function createBuildPlan(opts: CreateBuildPlanOptions): Promise<Bui
       });
     }
   }
+  if (opts.imageModel && isSupportedBuildImageProvider(resolved.image.resolved)) {
+    const makesImage = beats.some((beat) => beat.assets.backdrop?.willGenerate || beat.assets.keyframe?.willGenerate);
+    const { problem, warning } = checkImageModel(resolved.image.resolved, opts.imageModel);
+    if (includeAssets && makesImage && problem) {
+      validationIssues.push({ severity: "error", code: "INVALID_IMAGE_MODEL", message: problem });
+    } else if (includeAssets && makesImage && warning) {
+      warnings.push(warning);
+    }
+  }
   validationIssues.push(...videoSettingIssues);
   const validationOk = !validationIssues.some((issue) => issue.severity === "error");
 
@@ -838,6 +850,15 @@ export async function createBuildPlan(opts: CreateBuildPlanOptions): Promise<Bui
       issues: validationIssues,
     },
   });
+}
+
+/** Why `--image-model` cannot be used, or that it shuts down soon. */
+function checkImageModel(provider: string, model: string): { problem?: string; warning?: string } {
+  const spec = findModel(provider, "image", model);
+  if (!spec) return { problem: `"${model}" is not an image model of ${provider}. Use one of: ${imageModelChoices(provider)}.` };
+  const lifecycle = modelLifecycle(spec);
+  if (lifecycle.state === "retired") return { problem: lifecycle.message };
+  return lifecycle.state === "retiring" ? { warning: lifecycle.message } : {};
 }
 
 /**
