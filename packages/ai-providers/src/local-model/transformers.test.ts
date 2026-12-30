@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { join, posix, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { PHONEMIZER_VERSION, TRANSFORMERS_VERSION, findTransformers, isInsideFolder } from "./transformers.js";
 
@@ -60,6 +60,16 @@ describe("findTransformers", () => {
     });
   });
 
+  it("does not take the engine from the working directory", () => {
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(install("project"));
+    try {
+      expect(findTransformers("local", "x", "y", undefined).entry).not.toContain("/project/");
+      expect(cwd).not.toHaveBeenCalled();
+    } finally {
+      cwd.mockRestore();
+    }
+  });
+
   it("uses the extension's WASM files when its folder is reached through a link", () => {
     const real = install("real-runtime");
     const link = join(dir, "linked-runtime");
@@ -75,10 +85,10 @@ describe("findTransformers", () => {
     expect(find(undefined, link).wasmPaths).toBeUndefined();
   });
 
-  it("passes over another version, and says how to install the right one", () => {
+  it("passes over another version, and says how to get the right one", () => {
     const other = install("other", "4.4.0");
     const right = install("right");
     expect(find(undefined, other, right).entry).toContain("/right/");
-    expect(() => find(undefined, other)).toThrow(/Local Whisper is unavailable.*npm i @huggingface\/transformers@4\.3\.2 phonemizer@1\.2\.1.*use the cloud/);
+    expect(() => find(undefined, other)).toThrow(/Local Whisper is unavailable.*@huggingface\/transformers 4\.3\.2.*npm install -g @vibeframe\/cli --include=optional.*use the cloud/);
   });
 });

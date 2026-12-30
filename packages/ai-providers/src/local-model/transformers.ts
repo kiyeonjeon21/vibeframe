@@ -51,16 +51,16 @@ function packageVersion(entry: string): string | undefined {
 }
 
 /**
- * Find transformers.js at our version: in this install, then the
- * workspace's, then the WASM build inside the Claude Desktop extension
- * (`VIBE_KOKORO_RUNTIME`).
+ * Find transformers.js at our version: in this install, then the WASM build
+ * inside the Claude Desktop extension (`VIBE_KOKORO_RUNTIME`). Never in the
+ * working directory: a project from someone else could bring its own code.
  */
 export function findTransformers(
   provider: string,
   label: string,
   alternative: string,
   bundled = process.env.VIBE_KOKORO_RUNTIME?.trim(),
-  origins = [import.meta.url, join(process.cwd(), "package.json"), ...(bundled ? [join(bundled, "package.json")] : [])]
+  origins = [import.meta.url, ...(bundled ? [join(bundled, "package.json")] : [])]
 ): TransformersRuntime {
   for (const origin of origins) {
     const require = createRequire(origin);
@@ -87,7 +87,7 @@ export function findTransformers(
     provider,
     message:
       `${label} is unavailable: its engine (@huggingface/transformers ${TRANSFORMERS_VERSION}) is not installed. ` +
-      `Install it with \`npm i @huggingface/transformers@${TRANSFORMERS_VERSION} phonemizer@${PHONEMIZER_VERSION}\` in your workspace folder, or ${alternative}.`,
+      `Reinstall VibeFrame with its optional packages (\`npm install -g @vibeframe/cli --include=optional\`), or ${alternative}.`,
   });
 }
 

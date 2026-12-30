@@ -61,7 +61,7 @@ Local library, no HTTP API.
 - `packages/ai-providers/src/kokoro/kokoro-engine.ts`: the child's program.
 - `packages/ai-providers/src/kokoro/phonemize.ts`: text to phonemes.
 - `packages/ai-providers/src/kokoro/kokoro-model.ts`: the pinned revision, and the size and SHA-256 of every file.
-- `packages/ai-providers/src/local-model/`: shared with Whisper: the checked download, the child process or worker thread, and finding transformers.js (this install, the workspace, then the extension's `VIBE_KOKORO_RUNTIME`).
+- `packages/ai-providers/src/local-model/`: shared with Whisper: the checked download, the child process or worker thread, and finding transformers.js (this install, then the extension's `VIBE_KOKORO_RUNTIME`).
 - `packages/cli/src/commands/_shared/tts-resolve.ts`: the `auto` order and the download progress.
 
 ## Recommended changes
