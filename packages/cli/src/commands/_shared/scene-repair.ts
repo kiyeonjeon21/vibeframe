@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 
-import { runHyperframeLint, type PreparedHyperframeLintInput } from "@hyperframes/producer";
+import { loadHyperframes, type PreparedHyperframeLintInput } from "./hyperframes.js";
 
 import {
   applyMechanicalFixes,
@@ -145,6 +145,7 @@ async function lintHtml(html: string, rel: string, isSub: boolean): Promise<Lint
     entryFile: rel,
     source: "projectDir",
   };
+  const { runHyperframeLint } = await loadHyperframes();
   const raw = await runHyperframeLint(prepared);
   return withVibeframeSubCompFindings(
     filterSubCompFalsePositives(raw.findings as LintFinding[], isSub),
