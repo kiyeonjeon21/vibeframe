@@ -23,8 +23,9 @@ const EXCLUDE = [...configDefaults.exclude, "dist/**"];
 export default defineConfig({
   test: {
     setupFiles: ["../../scripts/vitest-hermetic-env.mts"],
-    // The integration tests start the CLI as its own process, slow on a busy machine.
-    ...(process.env.VIBE_TEST_INTEGRATION ? { testTimeout: 30_000 } : {}),
+    // Many tests start the CLI as a process, some from source, and that alone
+    // takes up to 5 s, the default limit, on a busy CI machine.
+    testTimeout: 30_000,
     exclude: process.env.VIBE_TEST_INTEGRATION
       ? EXCLUDE
       : [...EXCLUDE, ...INTEGRATION_TESTS],
