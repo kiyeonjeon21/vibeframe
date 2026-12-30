@@ -48,6 +48,7 @@ import { policyCommand } from "./commands/policy.js";
 import { budgetCommand } from "./commands/budget.js";
 import { workflowCommand } from "./commands/workflow.js";
 import { ApiKeyError } from "./utils/api-key.js";
+import { makeOutputBlocking } from "./utils/blocking-output.js";
 import { isFirstRun, showFirstRunBanner, markBannerShown } from "./utils/first-run.js";
 import { exitWithError, failureFromError, generalError, isJsonMode, isQuietMode, usageError } from "./commands/output.js";
 import { isProviderError } from "@vibeframe/ai-providers";
@@ -58,6 +59,8 @@ import { buildSchema } from "./commands/schema.js";
 import { applyTier, getCostTier, TIER_DESCRIPTION, type CostTier } from "./commands/_shared/cost-tier.js";
 import { productSurfaceForCommandPath } from "./commands/_shared/product-surface.js";
 import { renderCommandGroups } from "./commands/_shared/help-groups.js";
+
+makeOutputBlocking();
 
 interface HelpHiddenCommand {
   _hidden?: boolean;
