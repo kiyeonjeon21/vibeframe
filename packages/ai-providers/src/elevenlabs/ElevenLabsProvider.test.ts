@@ -98,6 +98,12 @@ describe("ElevenLabsProvider request bodies", () => {
     expect(body.music_length_ms).toBe(10000);
   });
 
+  it("names the sound effect model instead of taking the API's default", async () => {
+    const body = await bodyOf((p) => p.generateSoundEffect("door creak"));
+    expect(body.model_id).toBe("eleven_text_to_sound_v3");
+    expect(body).not.toHaveProperty("duration_seconds");
+  });
+
   it("allows sound effects up to 30 seconds", async () => {
     const body = await bodyOf((p) => p.generateSoundEffect("door creak", { duration: 45 }));
     expect(body.duration_seconds).toBe(30);

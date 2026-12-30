@@ -391,7 +391,7 @@ exports[`CLI --describe schemas (drift detection) > vibe build --describe 1`] = 
         "type": "boolean",
       },
       "imageModel": {
-        "description": "Image model for keyframes/backdrops/character sheets (gemini: flash|lite|pro, openai: gpt-image-2.5-sunburst|gpt-image-2.5-flare|gpt-image-2). Provider default when omitted.",
+        "description": "Image model for keyframes/backdrops/character sheets (gemini: 3, flash (default), lite, pro; openai: 2.5 (default), flare, 2.6, 2.6-flare).",
         "type": "string",
       },
       "imageProvider": {

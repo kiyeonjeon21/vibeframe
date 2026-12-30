@@ -113,7 +113,7 @@ Prices are list prices. Commands report `costUsd` as metered usage (tokens, char
 
 | Provider | Model | ID | Aliases | Status | Price | Notes |
 |---|---|---|---|---|---|---|
-| elevenlabs | **ElevenLabs Sound Effects v2** (default) | `eleven_text_to_sound_v2` |  | GA | $0.12 / minute | 0.5-30 s |
+| elevenlabs | **ElevenLabs Sound Effects v3** (default) | `eleven_text_to_sound_v3` |  | GA | $0.12 / minute | 0.5-30 s |
 
 ### Transcription
 

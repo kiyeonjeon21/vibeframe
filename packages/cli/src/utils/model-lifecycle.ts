@@ -39,6 +39,14 @@ export function videoModelChoices(provider: string): string {
     .join(", ");
 }
 
+/** The image models `--image-model` takes for a provider, for help text; those on their way out are left out. */
+export function imageModelChoices(provider: string): string {
+  return listModels({ provider, kind: "image" })
+    .filter((m) => m.status === "ga")
+    .map((m) => `${flagName(m)}${m.default ? " (default)" : ""}`)
+    .join(", ");
+}
+
 /** Each of a video provider's models with its accepted lengths, for help text: "v3 3-15 s, 4.0 3-30 s, ...". */
 export function videoDurationChoices(provider: string): string {
   return listModels({ provider, kind: "video" })

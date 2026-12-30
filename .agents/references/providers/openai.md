@@ -105,7 +105,7 @@ Every model ID comes from the catalog (`packages/ai-providers/src/catalog/catalo
 
 ## Recommended changes
 
-1. Widen the quality type to the 2.5 and 2.6 models' `xhigh`/`max` and custom `WxH` sizes, and consider 2.6 Sunburst as the default before `gpt-image-2` shuts down on 2027-02-10.
+1. Widen the quality type to the 2.5 and 2.6 models' `xhigh`/`max` and custom `WxH` sizes.
 2. Move narration script and storyboard drafts from Chat Completions `json_object` to the Responses text contract with `json_schema` (`strict: true`), as `storyboard revise` already does, and drop the `segments` wrapper prompt.
 
 ## Sources

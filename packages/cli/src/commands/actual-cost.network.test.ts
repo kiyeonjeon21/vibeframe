@@ -128,7 +128,7 @@ describe("vibe generate music and sound-effect", () => {
     process.env.ELEVENLABS_API_KEY = "test-elevenlabs";
     const { result } = await runCli(generate(registerSoundEffectCommand), ["sound-effect", "door slam", "-d", "3", "-o", join(dir, "s.mp3")]);
 
-    const price = listPrice("elevenlabs", "sound-effect", "eleven_text_to_sound_v2");
+    const price = listPrice("elevenlabs", "sound-effect", "eleven_text_to_sound_v3");
     expect(result.costUsd).toBe(roundUsd((3 / 60) * price.usd));
   });
 });

@@ -185,7 +185,7 @@ export const MODEL_CATALOG: readonly ModelSpec[] = [
   { id: "gemini-3.8-flash-lite-tts", provider: "gemini", kind: "speech", label: "Gemini 3.8 Flash-Lite TTS", aliases: ["lite", "flash-lite"], status: "ga", price: { usd: 0.009, per: "minute", basis: "audio out", until: "2026-12-31", then: { usd: 0.018 } }, note: "Cheaper and faster; 100+ languages" },
   { id: "onnx-community/Kokoro-82M-v1.0-ONNX", provider: "kokoro", kind: "speech", label: "Kokoro 82M", aliases: ["kokoro"], default: true, status: "ga", price: { usd: 0, per: "1K characters" }, note: "Runs locally; ~90 MB download on first use" },
   { id: "music_v2_5", provider: "elevenlabs", kind: "music", label: "ElevenLabs Music v2.5", default: true, status: "ga", price: { usd: 0.15, per: "minute" } },
-  { id: "eleven_text_to_sound_v2", provider: "elevenlabs", kind: "sound-effect", label: "ElevenLabs Sound Effects v2", default: true, status: "ga", price: { usd: 0.12, per: "minute" }, note: "0.5-30 s" },
+  { id: "eleven_text_to_sound_v3", provider: "elevenlabs", kind: "sound-effect", label: "ElevenLabs Sound Effects v3", default: true, status: "ga", price: { usd: 0.12, per: "minute" }, note: "0.5-30 s" },
   { id: "scribe_v3", provider: "elevenlabs", kind: "transcription", label: "ElevenLabs Scribe v3", aliases: ["scribe"], default: true, status: "ga", price: { usd: 0.20, per: "hour" }, note: "Word timestamps; first choice of `--stt auto` when ELEVENLABS_API_KEY is set" },
   { id: "onnx-community/whisper-small_timestamped", provider: "local", kind: "transcription", label: "Whisper small", aliases: ["whisper-small"], default: true, status: "ga", price: { usd: 0, per: "minute" }, note: "Runs locally; ~250 MB download on first use; word timestamps" },
 ];
