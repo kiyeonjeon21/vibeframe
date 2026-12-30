@@ -15,12 +15,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { resolve, relative, dirname, basename, join, isAbsolute } from "node:path";
 import { promisify } from "node:util";
-import {
-  createRenderJob,
-  executeRenderJob,
-  resolveConfig,
-  type RenderConfigInput,
-} from "@hyperframes/producer";
+import { loadHyperframes, type RenderConfigInput, type RenderJob } from "./hyperframes.js";
 import { findChrome, preflightChrome } from "../../pipeline/renderers/chrome.js";
 import { withStdoutOnStderr } from "../../utils/stdout-guard.js";
 import { ffmpegToolsAvailable } from "./ffmpeg-gate.js";
@@ -356,13 +351,15 @@ export async function executeSceneRender(opts: SceneRenderOptions = {}): Promise
   });
   // The browser the preflight found, so the render does not fall back to a puppeteer download that may be missing.
   const browser = findChrome();
-  const job = createRenderJob({
-    ...config,
-    producerConfig: resolveConfig({ ...(browser ? { chromePath: browser } : {}), ...(opts.gpu ? { browserGpuMode: "auto" as const } : {}) }),
-  });
   const start = Date.now();
 
+  let job: RenderJob;
   try {
+    const { createRenderJob, executeRenderJob, resolveConfig } = await loadHyperframes();
+    job = createRenderJob({
+      ...config,
+      producerConfig: resolveConfig({ ...(browser ? { chromePath: browser } : {}), ...(opts.gpu ? { browserGpuMode: "auto" as const } : {}) }),
+    });
     await withStdoutOnStderr(() =>
       executeRenderJob(
         job,

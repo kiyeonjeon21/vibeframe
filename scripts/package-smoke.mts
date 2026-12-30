@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -192,6 +192,30 @@ async function smokePackedMcpServer(pkgDir: string): Promise<void> {
   }
 }
 
+/** An install without optional packages must still start: only local speech and transcription need them. */
+async function smokePackedCli(pkgDir: string): Promise<void> {
+  const tmp = await mkdtemp(join(tmpdir(), "vibeframe-cli-pack-"));
+  try {
+    const tarballName = execFileSync("npm", ["pack", pkgDir, "--pack-destination", tmp, "--silent"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+    }).trim().split(/\r?\n/).pop();
+    if (!tarballName) throw new Error("npm pack returned no tarball name");
+    const version = execFileSync("npm", ["exec", "--yes", "--package", resolve(tmp, tarballName), "--", "vibe", "--version"], {
+      cwd: tmp,
+      encoding: "utf8",
+      env: { ...process.env, npm_config_omit: "optional", PUPPETEER_SKIP_DOWNLOAD: "1" },
+      stdio: ["ignore", "pipe", "inherit"],
+    }).trim();
+    const expected = JSON.parse(await readFile(join(pkgDir, "package.json"), "utf8")).version;
+    if (version !== expected) throw new Error(`packed cli reports version "${version}", expected ${expected}`);
+    console.log(`packed cli: starts without optional packages (${version})`);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
 /** The Claude Desktop extension carries the MCP SDK and zod inside its bundle, so it can break when the npm build works. */
 async function smokeExtensionBundle(pkgDir: string): Promise<void> {
   const tmp = await mkdtemp(join(tmpdir(), "vibeframe-mcp-extension-"));
@@ -239,6 +263,7 @@ await smokeImport(
   resolve(cliDir, "dist/tools/adapters/mcp.js")
 );
 await smokeMcpServer(resolve(mcpDir, "dist/index.js"));
+await smokePackedCli(cliDir);
 await smokePackedMcpServer(mcpDir);
 await smokeExtensionBundle(mcpDir);
 

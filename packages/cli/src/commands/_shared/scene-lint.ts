@@ -26,10 +26,7 @@
 import { readdir, readFile, writeFile, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve, relative, join } from "node:path";
-import {
-  runHyperframeLint,
-  type PreparedHyperframeLintInput,
-} from "@hyperframes/producer";
+import { loadHyperframes, type PreparedHyperframeLintInput } from "./hyperframes.js";
 
 // ── Re-exported shape of producer's HyperframeLintResult ───────────────────
 //
@@ -289,6 +286,7 @@ export async function runProjectLint(opts: RunProjectLintOptions): Promise<Proje
   if (root) targets.push({ abs: root, isSub: false });
   for (const sub of subs) targets.push({ abs: sub, isSub: true });
 
+  const { runHyperframeLint } = await loadHyperframes();
   for (const { abs, isSub } of targets) {
     const rel = relative(projectDir, abs) || abs;
     const html = await readFile(abs, "utf-8");
@@ -381,6 +379,7 @@ export async function lintBeatHtml(html: string, beatId: string): Promise<BeatLi
     entryFile: `compositions/scene-${beatId}.html`,
     source: "projectDir",
   };
+  const { runHyperframeLint } = await loadHyperframes();
   const raw = await runHyperframeLint(prepared);
   const findings = withVibeframeSubCompFindings(
     filterSubCompFalsePositives(raw.findings as LintFinding[], true),

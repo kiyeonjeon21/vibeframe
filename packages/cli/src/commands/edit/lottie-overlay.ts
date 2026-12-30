@@ -20,6 +20,7 @@ import { findChrome, preflightChrome } from "../../pipeline/renderers/chrome.js"
 import { commandExists, execSafe } from "../../utils/exec-safe.js";
 import { isJsonMode } from "../output.js";
 import { withStdoutOnStderr } from "../../utils/stdout-guard.js";
+import { loadHyperframes } from "../_shared/hyperframes.js";
 import {
   DOTLOTTIE_BROWSER_HELPERS,
   checkLottieAsset,
@@ -172,7 +173,7 @@ async function renderLayer(opts: {
   await writeFile(join(dir, "index.html"), html, "utf-8");
 
   const layerPath = join(dir, "layer.mov");
-  const { createRenderJob, executeRenderJob, resolveConfig } = await import("@hyperframes/producer");
+  const { createRenderJob, executeRenderJob, resolveConfig } = await loadHyperframes();
   // The browser the preflight found, so the render does not fall back to a puppeteer download that may be missing.
   const browser = findChrome();
   const job = createRenderJob({
