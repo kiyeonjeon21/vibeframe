@@ -7,6 +7,7 @@
  * - ${ENV_VAR}       → environment variable
  */
 
+import { pipelineVariable } from "../utils/api-key.js";
 import type { StepResult } from "./types.js";
 
 /**
@@ -53,7 +54,7 @@ function resolveString(
 ): string {
   // Replace ${ENV_VAR} with environment variables
   let result = str.replace(/\$\{([A-Z_][A-Z0-9_]*)\}/g, (_match, envVar) => {
-    return process.env[envVar] || "";
+    return pipelineVariable(envVar) ?? "";
   });
 
   // Replace $step_id.output or $step_id.data.field

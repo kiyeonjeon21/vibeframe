@@ -22,7 +22,8 @@ const { getAllApiKeys } = await import(
 );
 
 const HEADER = `# VibeFrame Environment Variables
-# Copy this file to .env and fill in your API keys
+# Copy this file to .env and fill in your API keys.
+# Only provider keys and upload settings are read from it; set anything else in your shell.
 `;
 
 // Hand-curated footer for runtime-only env vars that aren't `defineApiKey`

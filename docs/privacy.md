@@ -79,6 +79,8 @@ API keys are supplied by you: in the Desktop extension's settings, a local
 in a project with `--scope project`). They are stored only
 on your machine, sent only to the corresponding provider to authenticate your
 own requests, and never transmitted to VibeFrame's maintainers.
+From a `.env` file, VibeFrame takes only provider keys and upload settings;
+set anything else, such as a browser path, in your shell.
 
 ## Data sharing and selling
 
