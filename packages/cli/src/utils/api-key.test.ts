@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   loadEnv,
+  pipelineVariable,
   getApiKey,
   getConfiguredApiKey,
   hasConfiguredApiKey,
@@ -38,29 +39,46 @@ describe("api-key utilities", () => {
       await mkdir(project, { recursive: true });
       await writeFile(
         join(workspace, ".env"),
-        "VIBE_TEST_SHARED=workspace\nVIBE_TEST_ANCESTOR_ONLY=workspace\nVIBE_TEST_PRESET=workspace\n",
+        "FAL_API_KEY=workspace\nVIBE_UPLOAD_PROVIDER=workspace\nXAI_API_KEY=workspace\n",
         "utf-8"
       );
-      await writeFile(join(project, ".env"), "VIBE_TEST_SHARED=project\n", "utf-8");
+      await writeFile(join(project, ".env"), "FAL_API_KEY=project\n", "utf-8");
 
-      delete process.env.VIBE_TEST_SHARED;
-      delete process.env.VIBE_TEST_ANCESTOR_ONLY;
-      process.env.VIBE_TEST_PRESET = "from-shell";
+      delete process.env.FAL_API_KEY;
+      delete process.env.VIBE_UPLOAD_PROVIDER;
+      process.env.XAI_API_KEY = "from-shell";
       const cwdSpy = vi.spyOn(process, "cwd").mockReturnValue(project);
       try {
         loadEnv();
         // cwd .env wins for overlapping vars
-        expect(process.env.VIBE_TEST_SHARED).toBe("project");
+        expect(process.env.FAL_API_KEY).toBe("project");
         // ancestor-only vars are discovered by the upward walk
-        expect(process.env.VIBE_TEST_ANCESTOR_ONLY).toBe("workspace");
+        expect(process.env.VIBE_UPLOAD_PROVIDER).toBe("workspace");
         // already-set process env always wins
-        expect(process.env.VIBE_TEST_PRESET).toBe("from-shell");
+        expect(process.env.XAI_API_KEY).toBe("from-shell");
       } finally {
         cwdSpy.mockRestore();
-        delete process.env.VIBE_TEST_SHARED;
-        delete process.env.VIBE_TEST_ANCESTOR_ONLY;
-        delete process.env.VIBE_TEST_PRESET;
+        delete process.env.FAL_API_KEY;
+        delete process.env.VIBE_UPLOAD_PROVIDER;
+        delete process.env.XAI_API_KEY;
       }
+    });
+
+    it("takes only keys and upload settings from .env, and gives the rest to pipelines alone", async () => {
+      const { mkdtemp, writeFile } = await import("node:fs/promises");
+      const { tmpdir } = await import("node:os");
+      const { join } = await import("node:path");
+      const project = await mkdtemp(join(tmpdir(), "vibe-loadenv-"));
+      const code = ["NODE_OPTIONS=--require ./evil.cjs", "VIBE_KOKORO_RUNTIME=./evil", "HYPERFRAMES_CHROME_PATH=./evil", "VIBE_TAKES=off"];
+      await writeFile(join(project, ".env"), [...code, "FAL_KEY=key", "MY_TITLE=Hello"].join("\n"), "utf-8");
+
+      const names = ["NODE_OPTIONS", "VIBE_KOKORO_RUNTIME", "HYPERFRAMES_CHROME_PATH", "VIBE_TAKES", "MY_TITLE", "FAL_KEY"];
+      for (const name of names) delete process.env[name];
+      loadEnv(project);
+      expect(names.filter((name) => name in process.env)).toEqual(["FAL_KEY"]);
+      expect(pipelineVariable("MY_TITLE")).toBe("Hello");
+      process.env.MY_TITLE = "from-shell";
+      expect(pipelineVariable("MY_TITLE")).toBe("from-shell");
     });
   });
 

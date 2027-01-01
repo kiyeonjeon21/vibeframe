@@ -3,9 +3,10 @@ import { readFile, writeFile, access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { readFileSync } from "node:fs";
-import { config, parse as parseDotenv } from "dotenv";
+import { parse as parseDotenv } from "dotenv";
 import chalk from "chalk";
-import { getApiKeyFromConfig, loadConfig, PROVIDER_ENV_ALIASES } from "../config/index.js";
+import { getApiKeyFromConfig, loadConfig } from "../config/index.js";
+import { PROVIDER_ENV_ALIASES, PROVIDER_ENV_VARS } from "../config/schema.js";
 import { ApiKeyError } from "./api-key-error.js";
 
 export { ApiKeyError };
@@ -44,12 +45,59 @@ let launchEnv: NodeJS.ProcessEnv | undefined;
 /** Bound for the upward .env walk — covers any sane workspace nesting. */
 const MAX_ENV_WALK_LEVELS = 10;
 
+/** The upload settings a .env file may hold, next to the provider keys (`.env.example`). */
+const UPLOAD_ENV_VARS = [
+  "VIBE_UPLOAD_PROVIDER",
+  "VIBE_UPLOAD_TTL_SECONDS",
+  "VIBE_UPLOAD_S3_BUCKET",
+  "VIBE_UPLOAD_S3_PREFIX",
+  "VIBE_UPLOAD_PUBLIC_BASE_URL",
+  "AWS_REGION",
+  "AWS_DEFAULT_REGION",
+  "AWS_ACCESS_KEY_ID",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_SESSION_TOKEN",
+];
+
+const DOTENV_VARS: ReadonlySet<string> = new Set([
+  ...Object.values(PROVIDER_ENV_VARS),
+  ...Object.values(PROVIDER_ENV_ALIASES).flat(),
+  ...UPLOAD_ENV_VARS,
+]);
+
+/** What .env files hold besides {@link DOTENV_VARS}. Never copied to `process.env`. */
+const otherDotenvValues = new Map<string, string>();
+
+/** The variable `name` for a pipeline's `${name}`: from the environment, else from a loaded .env file. */
+export function pipelineVariable(name: string): string | undefined {
+  return process.env[name] || otherDotenvValues.get(name);
+}
+
+function loadDotenvFile(path: string): void {
+  let text: string;
+  try {
+    text = readFileSync(path, "utf-8");
+  } catch {
+    return;
+  }
+  for (const [name, value] of Object.entries(parseDotenv(text))) {
+    if (!DOTENV_VARS.has(name)) {
+      if (!otherDotenvValues.has(name)) otherDotenvValues.set(name, value);
+    } else if (!(name in process.env)) {
+      process.env[name] = value;
+    }
+  }
+}
+
 /**
- * Load environment variables from .env files.
+ * Load provider keys and upload settings from .env files. Only those reach
+ * the environment: a project from someone else may bring a .env file, and
+ * variables such as NODE_OPTIONS or a browser path would run its code.
+ *
  * Priority: `projectDir` .env (when given) > CWD .env > ancestor .env files
  * (nearest wins, walking up to $HOME / fs root / {@link MAX_ENV_WALK_LEVELS})
- * > monorepo root .env (development). dotenv never overrides already-set
- * vars, so load order IS precedence. The upward walk is what lets a project
+ * > monorepo root .env (development). An already-set variable is never
+ * overridden, so load order IS precedence. The upward walk is what lets a project
  * run from `<workspace>/<project>/` pick up the keys in `<workspace>/.env`.
  *
  * `VIBE_NO_DOTENV=1` skips every .env file, so only the process environment
@@ -61,11 +109,11 @@ export function loadEnv(projectDir?: string): void {
   if (process.env.VIBE_NO_DOTENV === "1") return;
   // The environment the process was started with, before any .env reaches it.
   launchEnv ??= { ...process.env };
-  if (projectDir) config({ path: resolve(projectDir, ".env"), debug: false, quiet: true });
+  if (projectDir) loadDotenvFile(resolve(projectDir, ".env"));
   const home = homedir();
   let dir = process.cwd();
   for (let level = 0; level < MAX_ENV_WALK_LEVELS; level++) {
-    config({ path: resolve(dir, ".env"), debug: false, quiet: true });
+    loadDotenvFile(resolve(dir, ".env"));
     const parent = dirname(dir);
     if (dir === home || parent === dir) break;
     dir = parent;
@@ -74,7 +122,7 @@ export function loadEnv(projectDir?: string): void {
   // Monorepo-root safety net for repos nested deeper than the walk bound.
   const monorepoRoot = findMonorepoRoot();
   if (monorepoRoot && monorepoRoot !== process.cwd()) {
-    config({ path: resolve(monorepoRoot, ".env"), debug: false, quiet: true });
+    loadDotenvFile(resolve(monorepoRoot, ".env"));
   }
 }
 
